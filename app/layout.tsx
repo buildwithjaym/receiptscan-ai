@@ -1,6 +1,7 @@
 
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { Toaster } from "sonner";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -31,12 +32,7 @@ export const metadata: Metadata = {
 
   applicationName: "ReceiptScan AI",
 
-  authors: [
-    {
-      name: "ReceiptScan AI",
-    },
-  ],
-
+  authors: [{ name: "ReceiptScan AI" }],
   creator: "ReceiptScan AI",
   publisher: "ReceiptScan AI",
 
@@ -97,7 +93,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#075B48",
+  themeColor: "#111111",
   colorScheme: "light",
 };
 
@@ -112,6 +108,26 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         {children}
+
+        <Toaster
+          position="top-center"
+          theme="light"
+          richColors
+          closeButton
+          expand={false}
+          visibleToasts={4}
+          duration={4000}
+          toastOptions={{
+            classNames: {
+              toast:
+                "font-sans rounded-xl border border-neutral-200 shadow-lg",
+              title: "text-sm font-semibold",
+              description: "text-xs",
+              actionButton: "bg-neutral-950 text-white",
+              cancelButton: "bg-neutral-100 text-neutral-700",
+            },
+          }}
+        />
       </body>
     </html>
   );
