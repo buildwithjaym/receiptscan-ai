@@ -6,25 +6,18 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
-
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
-
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
-
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
-
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -34,15 +27,6 @@
   --color-brand-light: var(--brand-light);
   --color-brand-dark: var(--brand-dark);
   --color-brand-soft: var(--brand-soft);
-
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -57,34 +41,28 @@
 
 :root {
   color-scheme: light;
-
   --radius: 0.75rem;
 
   --background: #f8faf8;
-  --foreground: #24352d;
-
+  --foreground: #23352c;
   --card: #ffffff;
-  --card-foreground: #24352d;
-
+  --card-foreground: #23352c;
   --popover: #ffffff;
-  --popover-foreground: #24352d;
+  --popover-foreground: #23352c;
 
   --primary: #075b48;
   --primary-foreground: #ffffff;
-
   --secondary: #eaf2ec;
   --secondary-foreground: #075b48;
 
-  --muted: #f0f4f0;
-  --muted-foreground: #718078;
-
+  --muted: #f1f5f1;
+  --muted-foreground: #738078;
   --accent: #eaf2ec;
   --accent-foreground: #075b48;
-
   --destructive: #dc4444;
 
-  --border: #e4ebe5;
-  --input: #e4ebe5;
+  --border: #e6ece6;
+  --input: #e6ece6;
   --ring: #12a978;
 
   --brand: #075b48;
@@ -92,57 +70,46 @@
   --brand-dark: #064638;
   --brand-soft: #eaf2ec;
 
-  --sidebar: #ffffff;
-  --sidebar-foreground: #24352d;
-  --sidebar-primary: #075b48;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eaf2ec;
-  --sidebar-accent-foreground: #075b48;
-  --sidebar-border: #e4ebe5;
-  --sidebar-ring: #12a978;
-
   --chart-1: #075b48;
   --chart-2: #12a978;
   --chart-3: #82b99b;
   --chart-4: #b7d5c0;
   --chart-5: #dcebe0;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #23352c;
+  --sidebar-primary: #075b48;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #eaf2ec;
+  --sidebar-accent-foreground: #075b48;
+  --sidebar-border: #e6ece6;
+  --sidebar-ring: #12a978;
 }
 
 .dark {
   color-scheme: dark;
-
   --background: #101b16;
   --foreground: #edf5ef;
-
   --card: #192720;
   --card-foreground: #edf5ef;
-
   --popover: #192720;
   --popover-foreground: #edf5ef;
-
   --primary: #25b987;
   --primary-foreground: #082c20;
-
   --secondary: #20392e;
   --secondary-foreground: #d5eadd;
-
   --muted: #203029;
   --muted-foreground: #a0b2a7;
-
   --accent: #244638;
   --accent-foreground: #d5eadd;
-
   --destructive: #f87171;
-
   --border: #2a3b32;
   --input: #2a3b32;
   --ring: #25b987;
-
   --brand: #25b987;
   --brand-light: #43d6a0;
   --brand-dark: #075b48;
   --brand-soft: #20392e;
-
   --sidebar: #14221b;
   --sidebar-foreground: #edf5ef;
   --sidebar-primary: #25b987;
@@ -161,11 +128,13 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 90px;
+  border: 0;
 }
 
 body {
   min-height: 100vh;
   margin: 0;
+  border: 0;
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), Arial, sans-serif;
@@ -178,62 +147,58 @@ body {
   color: #075b48;
 }
 
-button,
-a {
-  -webkit-tap-highlight-color: transparent;
-}
-
 a {
   color: inherit;
   text-decoration: none;
 }
 
-button {
-  font: inherit;
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
 }
 
 img {
   max-width: 100%;
 }
 
-/* Landing page */
+/* Shared landing styles */
 
 .landing-container {
-  width: min(100% - 40px, 1160px);
+  width: min(100% - 48px, 1160px);
   margin-inline: auto;
 }
 
 .landing-section {
-  padding-block: 88px;
-}
-
-.landing-heading {
-  color: #24352d;
-  font-weight: 700;
-  letter-spacing: -0.045em;
-  line-height: 1.12;
-  text-wrap: balance;
+  padding-block: 100px;
 }
 
 .landing-eyebrow {
-  color: #075b48;
+  color: #087354;
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.13em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
+}
+
+.landing-heading {
+  color: #23352c;
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 1.1;
+  text-wrap: balance;
 }
 
 .landing-primary-button {
   display: inline-flex;
-  min-height: 48px;
+  min-height: 50px;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: 10px;
   border: 1px solid #075b48;
   border-radius: 8px;
   background: #075b48;
-  padding: 0 22px;
-  color: #ffffff;
+  padding: 0 23px;
+  color: #ffffff !important;
   font-size: 14px;
   font-weight: 600;
   transition: background 180ms ease, transform 180ms ease;
@@ -241,20 +206,20 @@ img {
 
 .landing-primary-button:hover {
   background: #064638;
-  transform: translateY(-1px);
+  transform: translateY(-2px);
 }
 
 .landing-secondary-button {
   display: inline-flex;
-  min-height: 48px;
+  min-height: 50px;
   align-items: center;
   justify-content: center;
-  gap: 9px;
-  border: 1px solid #dce5de;
+  gap: 10px;
+  border: 1px solid #dce6dd;
   border-radius: 8px;
   background: #ffffff;
   padding: 0 22px;
-  color: #34483b;
+  color: #34483b !important;
   font-size: 14px;
   font-weight: 600;
   transition: background 180ms ease, border-color 180ms ease;
@@ -266,163 +231,310 @@ img {
 }
 
 .landing-logo {
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   flex-shrink: 0;
   border: 1px solid #dce8df;
   border-radius: 50%;
   background: #ffffff;
+  padding: 5px;
   object-fit: contain;
-  padding: 4px;
 }
 
-/* Phone and receipt animation */
+/* Hero phone */
 
 .phone-stage {
   position: relative;
   display: flex;
-  min-height: 540px;
+  min-height: 620px;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border: 1px solid #e6ece6;
-  border-radius: 16px;
-  background: #f0f4ef;
+  background: #f4f7f2;
+  border: 1px solid #e9eee8;
+  border-radius: 20px;
 }
 
-.phone-device {
+.phone-glow {
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  background: #e5eee4;
+}
+
+.iphone {
   position: relative;
   z-index: 2;
-  width: 260px;
-  height: 505px;
-  overflow: hidden;
-  border: 6px solid #26372f;
-  border-radius: 36px;
-  background: #ffffff;
-  box-shadow: 0 20px 45px rgb(31 49 37 / 13%);
-  animation: phone-float 5s ease-in-out infinite;
+  width: 284px;
+  height: 570px;
+  padding: 7px;
+  border: 1px solid #b9c1ba;
+  border-radius: 43px;
+  background: linear-gradient(145deg, #34443b, #101b16 55%, #3b4a40);
+  box-shadow:
+    0 30px 60px rgb(36 55 42 / 17%),
+    inset 0 0 0 1px rgb(255 255 255 / 20%);
+  animation: iphone-float 6s ease-in-out infinite;
 }
 
-.phone-island {
+.iphone::before {
   position: absolute;
-  z-index: 5;
-  top: 7px;
+  top: 115px;
+  left: -3px;
+  width: 3px;
+  height: 52px;
+  border-radius: 4px 0 0 4px;
+  background: #89948b;
+  content: "";
+}
+
+.iphone::after {
+  position: absolute;
+  top: 145px;
+  right: -3px;
+  width: 3px;
+  height: 70px;
+  border-radius: 0 4px 4px 0;
+  background: #89948b;
+  content: "";
+}
+
+.iphone-screen {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 36px;
+  background: #fbfcfa;
+}
+
+.iphone-island {
+  position: absolute;
+  z-index: 10;
+  top: 11px;
   left: 50%;
-  width: 72px;
-  height: 17px;
+  width: 91px;
+  height: 26px;
   border-radius: 20px;
-  background: #26372f;
+  background: #151e18;
   transform: translateX(-50%);
 }
 
-.phone-topbar {
+.iphone-status {
   display: flex;
-  height: 42px;
+  height: 48px;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 15px 0;
+  padding: 12px 18px 0;
   color: #26372f;
   font-size: 10px;
   font-weight: 700;
 }
 
-.phone-content {
-  padding: 15px 13px;
+.iphone-content {
+  padding: 12px 14px;
 }
 
-.phone-camera-view {
+.camera-preview {
   position: relative;
   display: flex;
-  height: 240px;
+  height: 275px;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: 12px;
-  background: #e9efe8;
+  border: 1px solid #dce6dc;
+  border-radius: 15px;
+  background: #e8efe7;
 }
 
-.receipt-paper {
-  width: 145px;
-  height: 205px;
-  background: #ffffff;
-  padding: 16px 12px;
-  box-shadow: 0 5px 15px rgb(31 49 37 / 10%);
+.camera-receipt {
+  position: relative;
+  width: 160px;
+  height: 226px;
+  background: #fff;
+  padding: 17px 13px;
+  box-shadow: 0 7px 20px rgb(36 55 42 / 12%);
   transform: rotate(-2deg);
+  animation: receipt-settle 6s ease-in-out infinite;
 }
 
-.receipt-line {
+.camera-receipt::after {
+  position: absolute;
+  right: 0;
+  bottom: -5px;
+  left: 0;
+  height: 8px;
+  background: #ffffff;
+  clip-path: polygon(0 0, 8% 100%, 16% 0, 24% 100%, 32% 0, 40% 100%, 48% 0, 56% 100%, 64% 0, 72% 100%, 80% 0, 88% 100%, 96% 0, 100% 100%);
+  content: "";
+}
+
+.camera-receipt-line {
   height: 4px;
-  margin-top: 9px;
+  margin-top: 10px;
   border-radius: 3px;
-  background: #e4e9e3;
+  background: #e5eae5;
 }
 
-.receipt-line.short {
+.camera-receipt-line.short {
   width: 45%;
 }
 
-.receipt-line.medium {
+.camera-receipt-line.medium {
   width: 70%;
 }
 
-.receipt-line.long {
+.camera-receipt-line.long {
   width: 100%;
 }
 
-.receipt-scanline {
+.camera-frame {
   position: absolute;
   z-index: 3;
-  right: 12px;
-  left: 12px;
-  height: 2px;
-  background: #12a978;
-  box-shadow: 0 0 9px rgb(18 169 120 / 45%);
-  animation: receipt-scan 3s ease-in-out infinite;
+  inset: 13px;
+  pointer-events: none;
 }
 
-.phone-result {
-  margin-top: 12px;
-  border: 1px solid #e8eee8;
-  border-radius: 10px;
+.camera-corner {
+  position: absolute;
+  width: 25px;
+  height: 25px;
+  border-color: #0c946b;
+  border-style: solid;
+}
+
+.camera-corner.tl {
+  top: 0;
+  left: 0;
+  border-width: 2px 0 0 2px;
+  border-radius: 5px 0 0;
+}
+
+.camera-corner.tr {
+  top: 0;
+  right: 0;
+  border-width: 2px 2px 0 0;
+  border-radius: 0 5px 0 0;
+}
+
+.camera-corner.bl {
+  bottom: 0;
+  left: 0;
+  border-width: 0 0 2px 2px;
+  border-radius: 0 0 0 5px;
+}
+
+.camera-corner.br {
+  right: 0;
+  bottom: 0;
+  border-width: 0 2px 2px 0;
+  border-radius: 0 0 5px;
+}
+
+.camera-beam {
+  position: absolute;
+  z-index: 4;
+  right: 13px;
+  left: 13px;
+  height: 2px;
+  background: #13ae79;
+  box-shadow: 0 0 12px 3px rgb(19 174 121 / 25%);
+  animation: camera-scan 3s ease-in-out infinite;
+}
+
+.camera-beam::after {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  left: 0;
+  height: 25px;
+  background: linear-gradient(to bottom, rgb(19 174 121 / 13%), transparent);
+  content: "";
+}
+
+.scan-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #087354;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.scan-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #13ae79;
+  animation: status-pulse 1.5s ease-in-out infinite;
+}
+
+.phone-detail {
+  border: 1px solid #e5ebe5;
+  border-radius: 11px;
   background: #ffffff;
   padding: 11px;
 }
 
-.phone-action {
+.phone-review-button {
   display: flex;
   min-height: 39px;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  border-radius: 7px;
+  gap: 7px;
+  border-radius: 8px;
   background: #075b48;
-  color: #ffffff;
+  color: white;
 }
+
+/* Features */
 
 .feature-card {
   height: 100%;
-  border: 1px solid #e6ece6;
-  border-radius: 11px;
+  border: 1px solid #e7ede7;
+  border-radius: 12px;
   background: #ffffff;
-  padding: 24px;
-  transition: border-color 180ms ease, box-shadow 180ms ease;
+  padding: 25px;
+  transition: border-color 180ms ease, transform 180ms ease;
 }
 
 .feature-card:hover {
-  border-color: #b7d0bd;
-  box-shadow: 0 8px 24px rgb(31 49 37 / 5%);
+  transform: translateY(-3px);
+  border-color: #b8d2bf;
 }
 
-@keyframes phone-float {
+.feature-icon {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #eaf2ec;
+  color: #075b48;
+}
+
+/* Animations */
+
+@keyframes iphone-float {
   0%, 100% {
     transform: translateY(0);
   }
   50% {
-    transform: translateY(-9px);
+    transform: translateY(-8px);
   }
 }
 
-@keyframes receipt-scan {
+@keyframes receipt-settle {
+  0%, 100% {
+    transform: rotate(-2deg) translateY(0);
+  }
+  50% {
+    transform: rotate(0deg) translateY(-2px);
+  }
+}
+
+@keyframes camera-scan {
   0%, 100% {
     top: 15%;
     opacity: 0.35;
@@ -433,13 +545,22 @@ img {
   }
 }
 
+@keyframes status-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
 @media (max-width: 768px) {
   .landing-section {
-    padding-block: 64px;
+    padding-block: 68px;
   }
 
   .phone-stage {
-    min-height: 520px;
+    min-height: 610px;
   }
 }
 
@@ -448,9 +569,12 @@ img {
     width: min(100% - 32px, 1160px);
   }
 
-  .phone-device {
-    width: 248px;
-    height: 495px;
+  .phone-stage {
+    min-height: 590px;
+  }
+
+  .iphone {
+    transform: scale(0.94);
   }
 }
 
@@ -458,9 +582,9 @@ img {
   *,
   *::before,
   *::after {
-    scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
 }
