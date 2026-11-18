@@ -1,6 +1,7 @@
 
 import type { ReactNode } from "react";
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -14,12 +15,14 @@ function UsersLayoutFallback() {
       <div className="flex min-h-svh">
         <aside className="hidden w-[260px] border-r border-neutral-200 lg:block" />
 
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <div className="h-[68px] border-b border-neutral-200" />
 
           <main className="space-y-5 p-5 sm:p-8">
             <div className="h-8 w-48 animate-pulse rounded-lg bg-neutral-100" />
+
             <div className="h-40 animate-pulse rounded-2xl bg-neutral-100" />
+
             <div className="grid grid-cols-2 gap-4">
               <div className="h-32 animate-pulse rounded-2xl bg-neutral-100" />
               <div className="h-32 animate-pulse rounded-2xl bg-neutral-100" />
@@ -36,6 +39,9 @@ async function AuthenticatedUsersLayout({
 }: {
   children: ReactNode;
 }) {
+  // Establish request-time rendering before accessing Supabase.
+  await connection();
+
   const supabase = await createClient();
 
   const {
@@ -47,14 +53,18 @@ async function AuthenticatedUsersLayout({
     redirect("/auth/login");
   }
 
-  const { data: profile } = await supabase
+  const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("full_name, email")
     .eq("id", user.id)
     .maybeSingle();
 
+  if (profileError) {
+    console.error("Profile retrieval error:", profileError.message);
+  }
+
   const fullName =
-    profile?.full_name ||
+    profile?.full_name?.trim() ||
     user.user_metadata?.full_name ||
     null;
 
