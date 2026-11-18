@@ -322,12 +322,12 @@ export default function Home() {
             </Link>
 
             <Link
-              href="/auth/login"
-              className="landing-primary-button min-h-[43px] px-5 text-[13px]"
-            >
-              Get started
-              <ArrowUpRight size={15} />
-            </Link>
+  href="/auth/login"
+  className="landing-primary-button hidden min-h-[43px] px-5 text-[13px] sm:inline-flex"
+>
+  Get started
+  <ArrowUpRight size={15} />
+</Link>
           </div>
         </div>
       </header>

@@ -682,3 +682,57 @@ img {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Subtle monochrome hero background */
+
+.hero-section {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.hero-section::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+
+  background-image:
+    linear-gradient(to right, #f1f1f1 1px, transparent 1px),
+    linear-gradient(to bottom, #f1f1f1 1px, transparent 1px);
+
+  background-size: 44px 44px;
+
+  mask-image: radial-gradient(
+    ellipse at center,
+    black 0%,
+    rgb(0 0 0 / 55%) 45%,
+    transparent 85%
+  );
+
+  opacity: 0.55;
+}
+
+/* Keep the hero content above the grid */
+
+.hero-section > .landing-container {
+  position: relative;
+  z-index: 1;
+}
+
+/* Mobile grid refinement */
+
+@media (max-width: 640px) {
+  .hero-section::before {
+    background-size: 32px 32px;
+    opacity: 0.38;
+
+    mask-image: radial-gradient(
+      ellipse at center,
+      black 0%,
+      transparent 75%
+    );
+  }
+}
