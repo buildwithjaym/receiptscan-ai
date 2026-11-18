@@ -26,15 +26,16 @@ const navigationGroups = [
         icon: LayoutDashboard,
       },
       {
-        label: "Scan receipt",
-        href: "/users/scan",
-        icon: ScanLine,
-      },
-      {
         label: "Expenses",
         href: "/users/expenses",
         icon: ReceiptText,
       },
+      {
+        label: "Scan receipt",
+        href: "/users/scan",
+        icon: ScanLine,
+      },
+      
       {
         label: "Receipt history",
         href: "/users/history",
