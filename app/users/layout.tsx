@@ -1,5 +1,6 @@
 
 import type { ReactNode } from "react";
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -7,7 +8,30 @@ import AppHeader from "@/components/layout/app-header";
 import AppSidebar from "@/components/layout/app-sidebar";
 import MobileNavigation from "@/components/layout/mobile-navigation";
 
-export default async function UsersLayout({
+function UsersLayoutFallback() {
+  return (
+    <div className="min-h-svh bg-white">
+      <div className="flex min-h-svh">
+        <aside className="hidden w-[260px] border-r border-neutral-200 lg:block" />
+
+        <div className="flex-1">
+          <div className="h-[68px] border-b border-neutral-200" />
+
+          <main className="space-y-5 p-5 sm:p-8">
+            <div className="h-8 w-48 animate-pulse rounded-lg bg-neutral-100" />
+            <div className="h-40 animate-pulse rounded-2xl bg-neutral-100" />
+            <div className="grid grid-cols-2 gap-4">
+              <div className="h-32 animate-pulse rounded-2xl bg-neutral-100" />
+              <div className="h-32 animate-pulse rounded-2xl bg-neutral-100" />
+            </div>
+          </main>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function AuthenticatedUsersLayout({
   children,
 }: {
   children: ReactNode;
@@ -61,5 +85,19 @@ export default async function UsersLayout({
 
       <MobileNavigation />
     </div>
+  );
+}
+
+export default function UsersLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  return (
+    <Suspense fallback={<UsersLayoutFallback />}>
+      <AuthenticatedUsersLayout>
+        {children}
+      </AuthenticatedUsersLayout>
+    </Suspense>
   );
 }

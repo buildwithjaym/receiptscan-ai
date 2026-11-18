@@ -1,4 +1,5 @@
 
+import { Suspense } from "react";
 import { connection } from "next/server";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -36,7 +37,32 @@ function formatCurrency(amount: number, code: string) {
   }).format(amount);
 }
 
-export default async function DashboardPage() {
+function DashboardFallback() {
+  return (
+    <div className="space-y-7 animate-pulse">
+      <div className="h-16 w-full rounded-2xl bg-neutral-100" />
+      <div className="h-44 w-full rounded-2xl bg-neutral-100" />
+
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div
+            key={index}
+            className="h-28 rounded-2xl bg-neutral-100"
+          />
+        ))}
+      </div>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <div className="h-56 rounded-2xl bg-neutral-100" />
+        <div className="h-56 rounded-2xl bg-neutral-100" />
+      </div>
+
+      <div className="h-64 rounded-2xl bg-neutral-100" />
+    </div>
+  );
+}
+
+async function DashboardContent() {
   await connection();
 
   const supabase = await createClient();
@@ -130,9 +156,10 @@ export default async function DashboardPage() {
 
   const monthlyExpenses = receipts.reduce(
     (total, receipt) => {
-      const receiptDate = receipt.receipt_date;
-
-      if (!receiptDate || !receiptDate.startsWith(monthPrefix)) {
+      if (
+        !receipt.receipt_date ||
+        !receipt.receipt_date.startsWith(monthPrefix)
+      ) {
         return total;
       }
 
@@ -237,6 +264,7 @@ export default async function DashboardPage() {
 
             <div className="mt-3 flex justify-between gap-2 text-[11px] text-neutral-400">
               <span>Monthly spending</span>
+
               <span className="font-semibold text-neutral-700">
                 {Math.round(budgetUsed)}% used
               </span>
@@ -315,8 +343,15 @@ export default async function DashboardPage() {
           <p>© 2026 ReceiptScan AI. All rights reserved.</p>
           <p>Scan. Organize. Understand.</p>
         </footer>
-
       </div>
     </main>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense fallback={<DashboardFallback />}>
+      <DashboardContent />
+    </Suspense>
   );
 }
