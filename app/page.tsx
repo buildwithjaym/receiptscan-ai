@@ -321,8 +321,8 @@ export default function Home() {
               Log in
             </Link>
 
-            <Link
-  href="/auth/login"
+        <Link
+  href="/auth/register"
   className="landing-primary-button hidden min-h-[43px] px-5 text-[13px] sm:inline-flex"
 >
   Get started
@@ -356,13 +356,13 @@ export default function Home() {
             </p>
 
             <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row lg:justify-start">
-              <Link
-                href="/auth/login"
-                className="landing-primary-button w-full max-w-[320px] sm:w-auto"
-              >
-                Create account
-                <ArrowRight size={17} />
-              </Link>
+             <Link
+  href="/auth/register"
+  className="landing-primary-button w-full max-w-[320px] sm:w-auto"
+>
+  Create account
+  <ArrowRight size={17} />
+</Link>
 
               <Link
                 href="#how-it-works"
@@ -541,12 +541,12 @@ export default function Home() {
             </div>
 
             <Link
-              href="/auth/login"
-              className="landing-primary-button relative z-10 mx-auto mt-8 w-full max-w-[300px] shrink-0 md:mx-0 md:mt-0 md:w-auto"
-            >
-              Create your account
-              <ArrowRight size={17} />
-            </Link>
+  href="/auth/register"
+  className="landing-primary-button relative z-10 mx-auto mt-8 w-full max-w-[300px] shrink-0 md:mx-0 md:mt-0 md:w-auto"
+>
+  Create your account
+  <ArrowRight size={17} />
+</Link>
           </div>
         </div>
       </section>
@@ -604,13 +604,13 @@ export default function Home() {
                 >
                   Log in
                 </Link>
-
-                <Link
-                  href="/auth/login"
-                  className="text-sm text-[#737373] hover:text-black"
-                >
-                  Create account
-                </Link>
+<Link
+  href="/auth/register"
+  className="landing-primary-button relative z-10 mx-auto mt-8 w-full max-w-[300px] shrink-0 md:mx-0 md:mt-0 md:w-auto"
+>
+  Create your account
+  <ArrowRight size={17} />
+</Link>
               </div>
             </div>
           </div>
