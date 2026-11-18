@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from "next/link";
@@ -51,7 +50,6 @@ export default function MobileNavigation() {
     if (href === "/users/dashboard") {
       return pathname === href;
     }
-
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
@@ -60,8 +58,8 @@ export default function MobileNavigation() {
       aria-label="Mobile navigation"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-3 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 sm:px-5 lg:hidden"
     >
-      <div className="pointer-events-auto mx-auto grid h-[76px] w-full max-w-[440px] grid-cols-5 items-center rounded-full border border-white/80 bg-white/80 px-1.5 shadow-[0_8px_35px_rgba(0,0,0,0.12),0_2px_8px_rgba(0,0,0,0.04)] backdrop-blur-2xl backdrop-saturate-150 ring-1 ring-black/[0.04]">
-
+      <div className="pointer-events-auto mx-auto grid h-[76px] w-full max-w-[440px] grid-cols-5 items-center rounded-full border border-white/70 bg-white/75 px-1.5 shadow-[0_8px_32px_rgba(0,0,0,0.10),0_2px_8px_rgba(0,0,0,0.04)] backdrop-blur-2xl backdrop-saturate-150 ring-1 ring-black/[0.03]">
+        
         {navigation.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
@@ -75,7 +73,7 @@ export default function MobileNavigation() {
                 aria-current={active ? "page" : undefined}
                 className="group flex h-full min-w-0 flex-col items-center justify-center"
               >
-                <span className="relative -mt-7 flex size-[58px] shrink-0 items-center justify-center rounded-full border-[5px] border-white bg-neutral-950 text-white shadow-[0_5px_18px_rgba(0,0,0,0.20)] transition-all duration-300 group-hover:-translate-y-1 group-active:scale-95">
+                <span className="relative -mt-7 flex size-[58px] shrink-0 items-center justify-center rounded-full border-[5px] border-white bg-neutral-950 text-white shadow-[0_6px_20px_rgba(0,0,0,0.22)] transition-all duration-300 group-hover:-translate-y-1 group-active:scale-95">
                   <ScanLine size={24} strokeWidth={2.1} />
                 </span>
 
