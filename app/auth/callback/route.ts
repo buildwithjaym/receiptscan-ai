@@ -2,15 +2,39 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
+function getSafeDestination(
+  requestedPath: string | null,
+  origin: string
+) {
+  const fallback = "/users/dashboard";
+
+  if (!requestedPath) return fallback;
+
+  try {
+    const destination = new URL(requestedPath, origin);
+
+    if (
+      destination.origin !== origin ||
+      !destination.pathname.startsWith("/users/") ||
+      destination.pathname.startsWith("//")
+    ) {
+      return fallback;
+    }
+
+    return `${destination.pathname}${destination.search}${destination.hash}`;
+  } catch {
+    return fallback;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const requestUrl = new URL(request.url);
+
   const code = requestUrl.searchParams.get("code");
-
-  const next = requestUrl.searchParams.get("next");
-  const destination = "/users/dashboard";
-
-  const safeDestination =
-    next === "/users/dashboard" ? next : destination;
+  const next = getSafeDestination(
+    requestUrl.searchParams.get("next"),
+    requestUrl.origin
+  );
 
   if (!code) {
     return NextResponse.redirect(
@@ -25,7 +49,7 @@ export async function GET(request: NextRequest) {
       await supabase.auth.exchangeCodeForSession(code);
 
     if (error) {
-      console.error("Authentication callback:", error.message);
+      console.error("Supabase callback error:", error.message);
 
       return NextResponse.redirect(
         new URL(
@@ -36,7 +60,7 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.redirect(
-      new URL(safeDestination, requestUrl.origin)
+      new URL(next, requestUrl.origin)
     );
   } catch (error) {
     console.error("Callback processing failed:", error);
