@@ -2,24 +2,24 @@ export type Expense = {
   id: string;
   user_id?: string;
   category_id?: string | null;
+  category_name?: string | null;
   merchant_name: string | null;
   merchant_address?: string | null;
   receipt_number?: string | null;
   receipt_date: string | null;
   currency_code: string;
-  subtotal?: number;
-  tax_amount?: number;
-  discount_amount?: number;
+  subtotal?: number | null;
+  tax_amount?: number | null;
+  discount_amount?: number | null;
   total_amount: number;
   payment_method?: string | null;
   image_path?: string | null;
-  source?: "camera" | "upload" | "manual";
+  source?: "camera" | "upload" | "manual" | string;
   extraction_status?: string;
   verification_status?: string;
   notes?: string | null;
   created_at?: string;
   updated_at?: string;
-  category_name?: string | null;
 };
 
 export type ExpenseFilters = {
