@@ -61,33 +61,53 @@ const nullableString = {
     { type: "string" },
     { type: "null" },
   ],
-};
+} as const;
 
 const nullableNumber = {
   anyOf: [
     { type: "number" },
     { type: "null" },
   ],
-};
+} as const;
 
 const confidence = {
   type: "number",
   minimum: 0,
   maximum: 1,
-};
+} as const;
 
 export const RECEIPT_RESPONSE_SCHEMA = {
   type: "object",
+  additionalProperties: false,
   properties: {
     merchant: {
       type: "object",
+      additionalProperties: false,
       properties: {
-        name: nullableString,
-        branch: nullableString,
-        address: nullableString,
-        contact_number: nullableString,
-        tin: nullableString,
-        receipt_number: nullableString,
+        name: {
+          ...nullableString,
+          description: "Actual merchant or business name printed on the receipt.",
+        },
+        branch: {
+          ...nullableString,
+          description: "Branch or store location name, if printed.",
+        },
+        address: {
+          ...nullableString,
+          description: "Merchant's printed business address.",
+        },
+        contact_number: {
+          ...nullableString,
+          description: "Merchant's printed contact number.",
+        },
+        tin: {
+          ...nullableString,
+          description: "Merchant's printed tax identification number.",
+        },
+        receipt_number: {
+          ...nullableString,
+          description: "Printed receipt, invoice, or official transaction number.",
+        },
       },
       required: [
         "name",
@@ -101,11 +121,24 @@ export const RECEIPT_RESPONSE_SCHEMA = {
 
     transaction: {
       type: "object",
+      additionalProperties: false,
       properties: {
-        date: nullableString,
-        time: nullableString,
-        currency_code: nullableString,
-        payment_method: nullableString,
+        date: {
+          ...nullableString,
+          description: "Transaction date in YYYY-MM-DD format.",
+        },
+        time: {
+          ...nullableString,
+          description: "Printed transaction time.",
+        },
+        currency_code: {
+          ...nullableString,
+          description: "Three-letter ISO 4217 currency code.",
+        },
+        payment_method: {
+          ...nullableString,
+          description: "Identified payment method, such as Cash, GCash, Maya, or Card.",
+        },
       },
       required: [
         "date",
@@ -117,15 +150,40 @@ export const RECEIPT_RESPONSE_SCHEMA = {
 
     amounts: {
       type: "object",
+      additionalProperties: false,
       properties: {
-        subtotal: nullableNumber,
-        tax_amount: nullableNumber,
-        discount_amount: nullableNumber,
-        service_charge: nullableNumber,
-        delivery_fee: nullableNumber,
-        total_amount: nullableNumber,
-        amount_paid: nullableNumber,
-        change: nullableNumber,
+        subtotal: {
+          ...nullableNumber,
+          description: "Printed subtotal before applicable adjustments.",
+        },
+        tax_amount: {
+          ...nullableNumber,
+          description: "Printed total tax amount.",
+        },
+        discount_amount: {
+          ...nullableNumber,
+          description: "Printed total discount amount.",
+        },
+        service_charge: {
+          ...nullableNumber,
+          description: "Printed service charge.",
+        },
+        delivery_fee: {
+          ...nullableNumber,
+          description: "Printed delivery or shipping fee.",
+        },
+        total_amount: {
+          ...nullableNumber,
+          description: "Final printed transaction amount payable.",
+        },
+        amount_paid: {
+          ...nullableNumber,
+          description: "Amount actually tendered by the customer.",
+        },
+        change: {
+          ...nullableNumber,
+          description: "Printed change returned to the customer.",
+        },
       },
       required: [
         "subtotal",
@@ -141,11 +199,24 @@ export const RECEIPT_RESPONSE_SCHEMA = {
 
     tax_details: {
       type: "object",
+      additionalProperties: false,
       properties: {
-        vatable_sales: nullableNumber,
-        vat_amount: nullableNumber,
-        vat_exempt_sales: nullableNumber,
-        zero_rated_sales: nullableNumber,
+        vatable_sales: {
+          ...nullableNumber,
+          description: "Printed VATable sales amount.",
+        },
+        vat_amount: {
+          ...nullableNumber,
+          description: "Printed VAT amount.",
+        },
+        vat_exempt_sales: {
+          ...nullableNumber,
+          description: "Printed VAT-exempt sales amount.",
+        },
+        zero_rated_sales: {
+          ...nullableNumber,
+          description: "Printed zero-rated sales amount.",
+        },
       },
       required: [
         "vatable_sales",
@@ -159,11 +230,24 @@ export const RECEIPT_RESPONSE_SCHEMA = {
       type: "array",
       items: {
         type: "object",
+        additionalProperties: false,
         properties: {
-          item_name: { type: "string" },
-          quantity: nullableNumber,
-          unit_price: nullableNumber,
-          total_price: nullableNumber,
+          item_name: {
+            type: "string",
+            description: "Original printed product or service description.",
+          },
+          quantity: {
+            ...nullableNumber,
+            description: "Printed item quantity.",
+          },
+          unit_price: {
+            ...nullableNumber,
+            description: "Printed price per unit.",
+          },
+          total_price: {
+            ...nullableNumber,
+            description: "Printed total price for this item.",
+          },
         },
         required: [
           "item_name",
@@ -176,10 +260,13 @@ export const RECEIPT_RESPONSE_SCHEMA = {
 
     quality: {
       type: "object",
+      additionalProperties: false,
       properties: {
         overall_confidence: confidence,
+
         confidence_by_field: {
           type: "object",
+          additionalProperties: false,
           properties: {
             merchant: confidence,
             transaction_date: confidence,
@@ -195,16 +282,24 @@ export const RECEIPT_RESPONSE_SCHEMA = {
             "items",
           ],
         },
-        image_quality: { type: "string" },
+
+        image_quality: {
+          type: "string",
+          description: "Description of image readability, lighting, sharpness, and cropping.",
+        },
+
         arithmetic_consistent: {
           anyOf: [
             { type: "boolean" },
             { type: "null" },
           ],
         },
+
         warnings: {
           type: "array",
-          items: { type: "string" },
+          items: {
+            type: "string",
+          },
         },
       },
       required: [
@@ -216,6 +311,7 @@ export const RECEIPT_RESPONSE_SCHEMA = {
       ],
     },
   },
+
   required: [
     "merchant",
     "transaction",
