@@ -930,3 +930,28 @@ img {
     opacity: 0.3;
   }
 }
+
+
+@keyframes receipt-scan {
+  0% {
+    top: 5%;
+    opacity: 0;
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    top: 95%;
+    opacity: 0;
+  }
+}
+
+.receipt-scan-line {
+  animation: receipt-scan 2s ease-in-out infinite alternate;
+}
