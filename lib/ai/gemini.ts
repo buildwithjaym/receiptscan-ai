@@ -1,4 +1,3 @@
-
 import "server-only";
 
 import { GoogleGenAI } from "@google/genai";
@@ -9,11 +8,22 @@ import {
 import { RECEIPT_EXTRACTION_PROMPT } from "./receipt-prompt";
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+const MAX_RETRY_ATTEMPTS = 4;
+const INITIAL_RETRY_DELAY_MS = 1_000;
 
 const SUPPORTED_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/webp",
+]);
+
+const RETRYABLE_HTTP_STATUSES = new Set([
+  408,
+  429,
+  500,
+  502,
+  503,
+  504,
 ]);
 
 let geminiClient: GoogleGenAI | null = null;
@@ -28,9 +38,7 @@ function getGeminiClient(): GoogleGenAI {
   }
 
   if (!geminiClient) {
-    geminiClient = new GoogleGenAI({
-      apiKey,
-    });
+    geminiClient = new GoogleGenAI({ apiKey });
   }
 
   return geminiClient;
@@ -48,13 +56,31 @@ function getGeminiModel(): string {
   return model;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value)
+  );
+}
+
 function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
+  if (error instanceof Error && error.message) {
     return error.message;
   }
 
   if (typeof error === "string") {
     return error;
+  }
+
+  if (isRecord(error)) {
+    if (typeof error.message === "string") {
+      return error.message;
+    }
+
+    if (isRecord(error.error) && typeof error.error.message === "string") {
+      return error.error.message;
+    }
   }
 
   try {
@@ -64,8 +90,89 @@ function getErrorMessage(error: unknown): string {
   }
 }
 
-function parseJsonResponse(text: string): unknown {
-  const cleaned = text
+function getErrorStatus(error: unknown): number | null {
+  if (!isRecord(error)) {
+    return null;
+  }
+
+  const possibleValues = [
+    error.status,
+    error.statusCode,
+    error.code,
+    isRecord(error.response) ? error.response.status : null,
+    isRecord(error.error) ? error.error.code : null,
+  ];
+
+  for (const value of possibleValues) {
+    if (typeof value === "number" && Number.isFinite(value)) {
+      return value;
+    }
+
+    if (typeof value === "string") {
+      const parsed = Number(value);
+
+      if (Number.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+  }
+
+  return null;
+}
+
+function isRetryableError(error: unknown): boolean {
+  const status = getErrorStatus(error);
+  const message = getErrorMessage(error);
+
+  if (status !== null && RETRYABLE_HTTP_STATUSES.has(status)) {
+    return true;
+  }
+
+  return /UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|temporarily unavailable|rate limit|timed out|timeout/i.test(
+    message
+  );
+}
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+async function generateWithRetry<T>(
+  operation: () => Promise<T>
+): Promise<T> {
+  for (let attempt = 1; attempt <= MAX_RETRY_ATTEMPTS; attempt++) {
+    try {
+      return await operation();
+    } catch (error) {
+      const shouldRetry =
+        isRetryableError(error) && attempt < MAX_RETRY_ATTEMPTS;
+
+      if (!shouldRetry) {
+        throw error;
+      }
+
+      const exponentialDelay =
+        INITIAL_RETRY_DELAY_MS * 2 ** (attempt - 1);
+
+      const jitter = Math.floor(Math.random() * 300);
+      const delay = exponentialDelay + jitter;
+
+      console.warn("[ReceiptScan] Gemini request temporarily unavailable.", {
+        attempt,
+        maxAttempts: MAX_RETRY_ATTEMPTS,
+        status: getErrorStatus(error),
+        retryInMs: delay,
+      });
+
+      await wait(delay);
+    }
+  }
+
+  throw new Error("Gemini request failed after multiple attempts.");
+}
+
+function parseJsonResponse(responseText: string): unknown {
+  const cleaned = responseText
     .trim()
     .replace(/^```(?:json)?\s*/i, "")
     .replace(/\s*```$/, "");
@@ -79,19 +186,7 @@ function parseJsonResponse(text: string): unknown {
   }
 }
 
-function isRecord(
-  value: unknown
-): value is Record<string, unknown> {
-  return (
-    value !== null &&
-    typeof value === "object" &&
-    !Array.isArray(value)
-  );
-}
-
-function validateExtraction(
-  value: unknown
-): ReceiptExtraction {
+function validateExtraction(value: unknown): ReceiptExtraction {
   if (!isRecord(value)) {
     throw new Error("Gemini returned an invalid receipt object.");
   }
@@ -121,32 +216,46 @@ function validateExtraction(
   const merchant = value.merchant as Record<string, unknown>;
   const transaction = value.transaction as Record<string, unknown>;
   const amounts = value.amounts as Record<string, unknown>;
-  const taxDetails = value.tax_details as Record<string, unknown>;
   const quality = value.quality as Record<string, unknown>;
+
+  const confidenceByField = quality.confidence_by_field;
 
   if (
     !("name" in merchant) ||
     !("date" in transaction) ||
     !("currency_code" in transaction) ||
     !("total_amount" in amounts) ||
-    !("overall_confidence" in quality) ||
-    !("confidence_by_field" in quality) ||
-    !("image_quality" in quality) ||
-    !("arithmetic_consistent" in quality) ||
-    !("warnings" in quality)
+    typeof quality.overall_confidence !== "number" ||
+    !isRecord(confidenceByField) ||
+    typeof quality.image_quality !== "string" ||
+    !(
+      typeof quality.arithmetic_consistent === "boolean" ||
+      quality.arithmetic_consistent === null
+    ) ||
+    !Array.isArray(quality.warnings) ||
+    !quality.warnings.every((warning) => typeof warning === "string")
   ) {
     throw new Error(
-      "Gemini returned incomplete receipt information."
+      "Gemini returned incomplete or invalid receipt information."
     );
   }
 
   for (const [index, item] of value.items.entries()) {
     if (
       !isRecord(item) ||
-      !("item_name" in item) ||
-      !("quantity" in item) ||
-      !("unit_price" in item) ||
-      !("total_price" in item)
+      typeof item.item_name !== "string" ||
+      !(
+        typeof item.quantity === "number" ||
+        item.quantity === null
+      ) ||
+      !(
+        typeof item.unit_price === "number" ||
+        item.unit_price === null
+      ) ||
+      !(
+        typeof item.total_price === "number" ||
+        item.total_price === null
+      )
     ) {
       throw new Error(
         `Gemini returned an invalid receipt item at position ${index + 1}.`
@@ -176,42 +285,41 @@ export async function analyzeReceiptImage(
   const ai = getGeminiClient();
   const model = getGeminiModel();
 
-  console.info("[ReceiptScan] Starting extraction", {
+  console.info("[ReceiptScan] Starting Gemini extraction.", {
     model,
     mimeType,
     imageSize: imageBuffer.length,
   });
 
   try {
-    const response = await ai.models.generateContent({
-      model,
-      contents: [
-        {
-          inlineData: {
-            mimeType,
-            data: imageBuffer.toString("base64"),
+    const response = await generateWithRetry(() =>
+      ai.models.generateContent({
+        model,
+        contents: [
+          {
+            inlineData: {
+              mimeType,
+              data: imageBuffer.toString("base64"),
+            },
           },
+          {
+            text: RECEIPT_EXTRACTION_PROMPT,
+          },
+        ],
+        config: {
+          responseMimeType: "application/json",
+          responseJsonSchema: RECEIPT_RESPONSE_SCHEMA,
+          temperature: 0.1,
+          maxOutputTokens: 8192,
         },
-        {
-          text: RECEIPT_EXTRACTION_PROMPT,
-        },
-      ],
-      config: {
-        responseMimeType: "application/json",
-        responseJsonSchema: RECEIPT_RESPONSE_SCHEMA,
-        temperature: 0.1,
-        maxOutputTokens: 8192,
-      },
-    });
+      })
+    );
 
     const responseText = response.text?.trim();
 
     if (!responseText) {
-      const finishReason =
-        response.candidates?.[0]?.finishReason;
-
-      const blockReason =
-        response.promptFeedback?.blockReason;
+      const finishReason = response.candidates?.[0]?.finishReason;
+      const blockReason = response.promptFeedback?.blockReason;
 
       throw new Error(
         `Gemini returned no response. Finish reason: ${
@@ -220,10 +328,11 @@ export async function analyzeReceiptImage(
       );
     }
 
-    const parsed = parseJsonResponse(responseText);
-    const extraction = validateExtraction(parsed);
+    const extraction = validateExtraction(
+      parseJsonResponse(responseText)
+    );
 
-    console.info("[ReceiptScan] Extraction successful", {
+    console.info("[ReceiptScan] Extraction successful.", {
       model,
       itemCount: extraction.items.length,
       confidence: extraction.quality.overall_confidence,
@@ -233,10 +342,11 @@ export async function analyzeReceiptImage(
   } catch (error) {
     const message = getErrorMessage(error);
 
-    console.error("[ReceiptScan] Gemini API error", {
+    console.error("[ReceiptScan] Gemini extraction failed.", {
       model,
       mimeType,
       imageSize: imageBuffer.length,
+      status: getErrorStatus(error),
       error: message,
     });
 
