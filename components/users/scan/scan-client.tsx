@@ -22,6 +22,7 @@ import ScanReview from "./scan-review";
 import ScanSuccess from "./scan-success";
 import ScanError from "./scan-error";
 import ScanHeader from "./scan-header";
+import { optimizeReceiptImage } from "@/lib/image/optimize-receipt-image";
 
 import type { ReceiptDetails } from "./scan-receipt-details";
 import type { ScanReceiptItem } from "./scan-receipt-items";
@@ -56,10 +57,11 @@ type ImageSource = "camera" | "upload";
 
 type ProcessingStage =
   | "preparing"
+  | "optimizing"
   | "uploading"
   | "extracting"
   | "identifying"
-  | "review";
+  | "complete";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
@@ -73,29 +75,45 @@ const PROCESSING_STAGES = [
   {
     id: "preparing",
     label: "Preparing receipt image",
-    description: "Checking image format and readability.",
+    description: "Checking the selected image.",
+  },
+  {
+    id: "optimizing",
+    label: "Optimizing receipt image",
+    description: "Resizing and compressing the image while preserving readability.",
   },
   {
     id: "uploading",
     label: "Sending receipt image",
-    description: "Securely submitting your receipt for analysis.",
+    description: "Securely submitting the optimized image for analysis.",
   },
   {
     id: "extracting",
     label: "Analyzing with Gemini AI",
-    description: "Reading merchant details, purchased items and amounts.",
+    description: "Reading merchant details, purchased items and financial amounts.",
   },
   {
     id: "identifying",
-    label: "Identifying receipt information",
-    description: "Organizing the extracted transaction details.",
+    label: "Organizing receipt information",
+    description: "Validating and preparing the extracted transaction details.",
   },
   {
-    id: "review",
-    label: "Preparing your receipt",
-    description: "Preparing your editable receipt for review.",
+    id: "complete",
+    label: "Receipt ready for review",
+    description: "Your extracted receipt information is ready.",
   },
 ] as const;
+
+const PROCESSING_STAGE_TARGETS: Record<
+  Exclude<ProcessingStage, "complete">,
+  number
+> = {
+  preparing: 8,
+  optimizing: 20,
+  uploading: 32,
+  extracting: 92,
+  identifying: 97,
+};
 
 const initialDetails: ReceiptDetails = {
   merchant_name: "",
@@ -109,16 +127,6 @@ const initialDetails: ReceiptDetails = {
   payment_method: "",
   notes: "",
 };
-
-function getLocalDate(): string {
-  const date = new Date();
-
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
 
 function toInputValue(
   value: number | null | undefined
@@ -185,16 +193,17 @@ function buildExtractionNotes(
 
 function ProcessingView({
   stage,
+  progress,
 }: {
   stage: ProcessingStage;
+  progress: number;
 }) {
   const currentIndex = PROCESSING_STAGES.findIndex(
     (item) => item.id === stage
   );
 
-  const progress = ((currentIndex + 1) / PROCESSING_STAGES.length) * 100;
-
-  const currentStage = PROCESSING_STAGES[currentIndex];
+  const isComplete = stage === "complete";
+  const displayedProgress = Math.min(100, Math.max(0, Math.round(progress)));
 
   return (
     <section
@@ -203,48 +212,63 @@ function ProcessingView({
       className="mx-auto flex min-h-[420px] w-full max-w-xl flex-col items-center justify-center rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm sm:p-10"
     >
       <div className="relative flex size-16 items-center justify-center rounded-2xl bg-neutral-950 text-white shadow-lg">
-        <Sparkles size={27} className="animate-pulse" />
-        <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-emerald-500" />
+        {isComplete ? (
+          <Check size={28} className="animate-in zoom-in duration-300" />
+        ) : (
+          <Sparkles size={27} className="animate-pulse" />
+        )}
+        <span
+          className={`absolute -right-1 -top-1 size-3 rounded-full border-2 border-white ${
+            isComplete ? "bg-emerald-500" : "bg-amber-400 animate-pulse"
+          }`}
+        />
       </div>
 
       <h2 className="mt-6 text-center text-lg font-bold tracking-tight text-neutral-950">
-        Analyzing your receipt
+        {isComplete ? "Your receipt is ready!" : "Analyzing your receipt"}
       </h2>
 
       <p className="mt-2 max-w-sm text-center text-xs leading-6 text-neutral-500">
-        ReceiptScan AI is processing your receipt and extracting
-        your transaction information.
+        {isComplete
+          ? "ReceiptScan AI has finished extracting your receipt information. You can now review the details."
+          : "ReceiptScan AI is processing your receipt and extracting your transaction information."}
       </p>
 
       <div className="mt-8 w-full max-w-sm">
         <div className="mb-3 flex items-center justify-between">
           <span className="text-xs font-semibold text-neutral-700">
-            Processing progress
+            {isComplete ? "Processing complete" : "Processing progress"}
           </span>
 
           <span className="text-xs font-bold tabular-nums text-neutral-950">
-            {Math.round(progress)}%
+            {displayedProgress}%
           </span>
         </div>
 
         <div
-          className="h-2 overflow-hidden rounded-full bg-neutral-100"
+          className="h-2.5 overflow-hidden rounded-full bg-neutral-100"
           role="progressbar"
           aria-label="Receipt processing progress"
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={Math.round(progress)}
+          aria-valuenow={displayedProgress}
         >
           <div
-            className="h-full rounded-full bg-neutral-950 transition-[width] duration-700 ease-out"
-            style={{ width: `${progress}%` }}
-          />
+            className={`relative h-full rounded-full transition-[width] duration-300 ease-out ${
+              isComplete ? "bg-emerald-600" : "bg-neutral-950"
+            }`}
+            style={{ width: `${displayedProgress}%` }}
+          >
+            {!isComplete && displayedProgress > 0 && (
+              <span className="absolute inset-0 animate-pulse bg-white/15" />
+            )}
+          </div>
         </div>
 
         <div className="mt-7 space-y-4">
           {PROCESSING_STAGES.map((item, index) => {
-            const completed = index < currentIndex;
-            const active = index === currentIndex;
+            const completed = isComplete || index < currentIndex;
+            const active = !isComplete && index === currentIndex;
 
             return (
               <div
@@ -252,7 +276,7 @@ function ProcessingView({
                 className="flex items-start gap-3"
               >
                 <span
-                  className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full transition-colors ${
+                  className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full transition-colors duration-300 ${
                     completed
                       ? "bg-neutral-950 text-white"
                       : active
@@ -295,7 +319,7 @@ function ProcessingView({
                 {completed && (
                   <Check
                     size={15}
-                    className="mt-1 shrink-0 text-neutral-500"
+                    className="mt-1 shrink-0 text-emerald-600"
                   />
                 )}
               </div>
@@ -305,7 +329,9 @@ function ProcessingView({
       </div>
 
       <p className="mt-8 text-center text-[10px] text-neutral-400">
-        Please keep this page open while your receipt is being processed.
+        {isComplete
+          ? "Opening your receipt review..."
+          : "Please keep this page open while your receipt is being processed."}
       </p>
     </section>
   );
@@ -335,11 +361,38 @@ export default function ScanClient({
 
   const [processingStage, setProcessingStage] =
     useState<ProcessingStage>("preparing");
+  const [processingProgress, setProcessingProgress] = useState(0);
 
   const [isExtracting, startExtraction] = useTransition();
   const [isSaving, startSaving] = useTransition();
 
   const isBusy = isExtracting || isSaving;
+
+  useEffect(() => {
+    if (step !== "processing") {
+      return;
+    }
+
+    if (processingStage === "complete") {
+      setProcessingProgress(100);
+      return;
+    }
+
+    const target = PROCESSING_STAGE_TARGETS[processingStage];
+
+    const intervalId = window.setInterval(() => {
+      setProcessingProgress((current) => {
+        if (current >= target) {
+          return current;
+        }
+
+        const increment = current < 60 ? 2 : 1;
+        return Math.min(target, current + increment);
+      });
+    }, 140);
+
+    return () => window.clearInterval(intervalId);
+  }, [step, processingStage]);
 
   useEffect(() => {
     if (!file) {
@@ -494,6 +547,8 @@ export default function ScanClient({
     setReceiptId("");
     setError("");
     setDetails(initialDetails);
+    setProcessingProgress(0);
+    setProcessingStage("preparing");
     setStep("capture");
   }
 
@@ -506,39 +561,66 @@ export default function ScanClient({
     setDetails(initialDetails);
     setSource("camera");
     setProcessingStage("preparing");
+    setProcessingProgress(0);
     setStep("capture");
   }
 
   function handleExtraction() {
     if (!file || isBusy || isRotating) return;
 
+    const selectedFile = file;
+
     setError("");
+    setProcessingProgress(0);
     setProcessingStage("preparing");
     setStep("processing");
 
-    const formData = new FormData();
-
-    formData.append("image", file);
-
     startExtraction(async () => {
+      let imageForRequest = selectedFile;
+
       try {
         await waitForPaint();
 
-        setProcessingStage("uploading");
-
+        setProcessingStage("optimizing");
         await waitForPaint();
 
-        console.info("[ReceiptScan] Starting extraction", {
-          fileName: file.name,
-          fileSize: file.size,
-          fileType: file.type,
+        imageForRequest = await optimizeReceiptImage(selectedFile);
+
+        if (imageForRequest.size > MAX_FILE_SIZE) {
+          throw new Error(
+            "The optimized receipt image still exceeds the 10 MB limit."
+          );
+        }
+
+        // Keep the optimized image as the selected file so the same
+        // image is later sent to Supabase when the user saves the receipt.
+        if (imageForRequest !== selectedFile) {
+          setFile(imageForRequest);
+        }
+
+        console.info("[ReceiptScan] Image prepared for extraction.", {
+          originalSize: selectedFile.size,
+          optimizedSize: imageForRequest.size,
+          fileName: imageForRequest.name,
+          fileType: imageForRequest.type,
         });
 
-        const extractionPromise = extractScannedReceipt(formData);
+        setProcessingStage("uploading");
+        await waitForPaint();
+
+        const formData = new FormData();
+        formData.append("image", imageForRequest, imageForRequest.name);
 
         setProcessingStage("extracting");
+        await waitForPaint();
 
-        const result = await extractionPromise;
+        console.info("[ReceiptScan] Starting extraction.", {
+          fileName: imageForRequest.name,
+          fileSize: imageForRequest.size,
+          fileType: imageForRequest.type,
+        });
+
+        const result = await extractScannedReceipt(formData);
 
         if (!result.success || !result.extraction) {
           throw new Error(
@@ -549,7 +631,6 @@ export default function ScanClient({
         const data = result.extraction;
 
         setProcessingStage("identifying");
-
         setExtraction(data);
 
         setDetails((previous) => ({
@@ -562,10 +643,7 @@ export default function ScanClient({
           tax_amount: toInputValue(data.amounts.tax_amount),
           discount_amount: toInputValue(data.amounts.discount_amount),
           total_amount: toInputValue(data.amounts.total_amount),
-          notes: buildExtractionNotes(
-            previous.notes,
-            data
-          ),
+          notes: buildExtractionNotes(previous.notes, data),
         }));
 
         setItems(
@@ -578,9 +656,15 @@ export default function ScanClient({
           }))
         );
 
-        setProcessingStage("review");
-
+        // Let React apply the extracted details before marking the
+        // operation complete.
         await waitForPaint();
+
+        setProcessingStage("complete");
+        setProcessingProgress(100);
+
+        // Keep the completed state visible so users can actually see 100%.
+        await new Promise((resolve) => window.setTimeout(resolve, 650));
 
         setStep("review");
 
@@ -594,9 +678,9 @@ export default function ScanClient({
       } catch (error) {
         console.error("[ReceiptScan] Extraction failed:", {
           error,
-          fileName: file.name,
-          fileSize: file.size,
-          fileType: file.type,
+          fileName: imageForRequest.name,
+          fileSize: imageForRequest.size,
+          fileType: imageForRequest.type,
         });
 
         const message =
@@ -610,6 +694,8 @@ export default function ScanClient({
             : "Unable to analyze your receipt. Please try again."
         );
 
+        setProcessingProgress(0);
+        setProcessingStage("preparing");
         setStep("preview");
 
         toast.error("Receipt extraction failed.");
@@ -817,7 +903,10 @@ export default function ScanClient({
       )}
 
       {step === "processing" && (
-        <ProcessingView stage={processingStage} />
+        <ProcessingView
+          stage={processingStage}
+          progress={processingProgress}
+        />
       )}
 
       {step === "review" && (
