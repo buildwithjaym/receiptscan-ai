@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
@@ -9,6 +10,9 @@ import {
   Sparkles,
   RefreshCw,
   ShieldCheck,
+  Check,
+  Circle,
+  LoaderCircle,
 } from "lucide-react";
 
 import ScanCamera from "./scan-camera";
@@ -21,7 +25,6 @@ import ScanHeader from "./scan-header";
 
 import type { ReceiptDetails } from "./scan-receipt-details";
 import type { ScanReceiptItem } from "./scan-receipt-items";
-import ScanReceiptItems from "./scan-receipt-items";
 
 import {
   extractScannedReceipt,
@@ -51,6 +54,13 @@ type Step =
 
 type ImageSource = "camera" | "upload";
 
+type ProcessingStage =
+  | "preparing"
+  | "uploading"
+  | "extracting"
+  | "identifying"
+  | "review";
+
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 const ALLOWED_TYPES = [
@@ -58,6 +68,34 @@ const ALLOWED_TYPES = [
   "image/png",
   "image/webp",
 ];
+
+const PROCESSING_STAGES = [
+  {
+    id: "preparing",
+    label: "Preparing receipt image",
+    description: "Checking image format and readability.",
+  },
+  {
+    id: "uploading",
+    label: "Sending receipt image",
+    description: "Securely submitting your receipt for analysis.",
+  },
+  {
+    id: "extracting",
+    label: "Analyzing with Gemini AI",
+    description: "Reading merchant details, purchased items and amounts.",
+  },
+  {
+    id: "identifying",
+    label: "Identifying receipt information",
+    description: "Organizing the extracted transaction details.",
+  },
+  {
+    id: "review",
+    label: "Preparing your receipt",
+    description: "Preparing your editable receipt for review.",
+  },
+] as const;
 
 const initialDetails: ReceiptDetails = {
   merchant_name: "",
@@ -82,10 +120,19 @@ function getLocalDate(): string {
   return `${year}-${month}-${day}`;
 }
 
-function toInputValue(value: number | null | undefined): string {
+function toInputValue(
+  value: number | null | undefined
+): string {
   return value === null || value === undefined
     ? ""
     : String(value);
+}
+
+function isValidNumber(value: string): boolean {
+  return (
+    value.trim() !== "" &&
+    Number.isFinite(Number(value))
+  );
 }
 
 function buildExtractionNotes(
@@ -131,23 +178,142 @@ function buildExtractionNotes(
       : "",
   ].filter(Boolean);
 
-  return [
-    ...preservedNotes,
-    ...extractedNotes,
-  ]
+  return [...preservedNotes, ...extractedNotes]
     .filter(Boolean)
     .join("\n");
 }
 
-function isValidNumber(value: string): boolean {
+function ProcessingView({
+  stage,
+}: {
+  stage: ProcessingStage;
+}) {
+  const currentIndex = PROCESSING_STAGES.findIndex(
+    (item) => item.id === stage
+  );
+
+  const progress = ((currentIndex + 1) / PROCESSING_STAGES.length) * 100;
+
+  const currentStage = PROCESSING_STAGES[currentIndex];
+
   return (
-    value.trim() !== "" &&
-    Number.isFinite(Number(value))
+    <section
+      role="status"
+      aria-live="polite"
+      className="mx-auto flex min-h-[420px] w-full max-w-xl flex-col items-center justify-center rounded-3xl border border-neutral-200 bg-white p-6 shadow-sm sm:p-10"
+    >
+      <div className="relative flex size-16 items-center justify-center rounded-2xl bg-neutral-950 text-white shadow-lg">
+        <Sparkles size={27} className="animate-pulse" />
+        <span className="absolute -right-1 -top-1 size-3 rounded-full border-2 border-white bg-emerald-500" />
+      </div>
+
+      <h2 className="mt-6 text-center text-lg font-bold tracking-tight text-neutral-950">
+        Analyzing your receipt
+      </h2>
+
+      <p className="mt-2 max-w-sm text-center text-xs leading-6 text-neutral-500">
+        ReceiptScan AI is processing your receipt and extracting
+        your transaction information.
+      </p>
+
+      <div className="mt-8 w-full max-w-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-xs font-semibold text-neutral-700">
+            Processing progress
+          </span>
+
+          <span className="text-xs font-bold tabular-nums text-neutral-950">
+            {Math.round(progress)}%
+          </span>
+        </div>
+
+        <div
+          className="h-2 overflow-hidden rounded-full bg-neutral-100"
+          role="progressbar"
+          aria-label="Receipt processing progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(progress)}
+        >
+          <div
+            className="h-full rounded-full bg-neutral-950 transition-[width] duration-700 ease-out"
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+
+        <div className="mt-7 space-y-4">
+          {PROCESSING_STAGES.map((item, index) => {
+            const completed = index < currentIndex;
+            const active = index === currentIndex;
+
+            return (
+              <div
+                key={item.id}
+                className="flex items-start gap-3"
+              >
+                <span
+                  className={`mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full transition-colors ${
+                    completed
+                      ? "bg-neutral-950 text-white"
+                      : active
+                        ? "border border-neutral-950 bg-white text-neutral-950"
+                        : "bg-neutral-100 text-neutral-400"
+                  }`}
+                >
+                  {completed ? (
+                    <Check size={14} />
+                  ) : active ? (
+                    <LoaderCircle
+                      size={15}
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <Circle size={13} />
+                  )}
+                </span>
+
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`text-xs ${
+                      active
+                        ? "font-bold text-neutral-950"
+                        : completed
+                          ? "font-medium text-neutral-600"
+                          : "text-neutral-400"
+                    }`}
+                  >
+                    {item.label}
+                  </p>
+
+                  {active && (
+                    <p className="mt-1 text-[10px] leading-5 text-neutral-500">
+                      {item.description}
+                    </p>
+                  )}
+                </div>
+
+                {completed && (
+                  <Check
+                    size={15}
+                    className="mt-1 shrink-0 text-neutral-500"
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <p className="mt-8 text-center text-[10px] text-neutral-400">
+        Please keep this page open while your receipt is being processed.
+      </p>
+    </section>
   );
 }
 
-export default function ScanClient({ categories }: Props) {
-  const [isRotating, setIsRotating] = useState(false);
+export default function ScanClient({
+  categories,
+}: Props) {
   const [step, setStep] = useState<Step>("capture");
 
   const [file, setFile] = useState<File | null>(null);
@@ -164,6 +330,11 @@ export default function ScanClient({ categories }: Props) {
 
   const [receiptId, setReceiptId] = useState("");
   const [error, setError] = useState("");
+
+  const [isRotating, setIsRotating] = useState(false);
+
+  const [processingStage, setProcessingStage] =
+    useState<ProcessingStage>("preparing");
 
   const [isExtracting, startExtraction] = useTransition();
   const [isSaving, startSaving] = useTransition();
@@ -185,83 +356,113 @@ export default function ScanClient({ categories }: Props) {
     };
   }, [file]);
 
-async function handleRotate() {
-  if (!file || isRotating) return;
-
-  setIsRotating(true);
-
-  const originalUrl = URL.createObjectURL(file);
-
-  try {
-    const image = new Image();
-    image.src = originalUrl;
-
-    await image.decode();
-
-    const canvas = document.createElement("canvas");
-
-    canvas.width = image.naturalHeight;
-    canvas.height = image.naturalWidth;
-
-    const context = canvas.getContext("2d");
-
-    if (!context) {
-      throw new Error("Unable to create image canvas.");
-    }
-
-    context.translate(
-      canvas.width / 2,
-      canvas.height / 2
-    );
-
-    context.rotate(Math.PI / 2);
-
-    context.drawImage(
-      image,
-      -image.naturalWidth / 2,
-      -image.naturalHeight / 2
-    );
-
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob(
-        (result) => {
-          if (result) {
-            resolve(result);
-          } else {
-            reject(new Error("Image rotation failed."));
-          }
-        },
-        file.type
-      );
+  function waitForPaint(): Promise<void> {
+    return new Promise((resolve) => {
+      requestAnimationFrame(() => resolve());
     });
-
-    const rotatedFile = new File(
-      [blob],
-      file.name,
-      {
-        type: file.type,
-        lastModified: Date.now(),
-      }
-    );
-
-    setFile(rotatedFile);
-
-    toast.success("Receipt rotated successfully.");
-  } catch (error) {
-    console.error("Image rotation error:", error);
-    toast.error("Unable to rotate receipt image.");
-  } finally {
-    URL.revokeObjectURL(originalUrl);
-    setIsRotating(false);
   }
-}
+
+  async function handleRotate() {
+    if (!file || isRotating || isBusy) return;
+
+    setIsRotating(true);
+
+    const originalUrl = URL.createObjectURL(file);
+
+    try {
+      const image = new Image();
+      image.src = originalUrl;
+
+      await image.decode();
+
+      const canvas = document.createElement("canvas");
+
+      canvas.width = image.naturalHeight;
+      canvas.height = image.naturalWidth;
+
+      const context = canvas.getContext("2d");
+
+      if (!context) {
+        throw new Error("Unable to create image canvas.");
+      }
+
+      context.translate(
+        canvas.width / 2,
+        canvas.height / 2
+      );
+
+      context.rotate(Math.PI / 2);
+
+      context.drawImage(
+        image,
+        -image.naturalWidth / 2,
+        -image.naturalHeight / 2
+      );
+
+      const outputType =
+        file.type === "image/png"
+          ? "image/png"
+          : "image/jpeg";
+
+      const blob = await new Promise<Blob>(
+        (resolve, reject) => {
+          canvas.toBlob(
+            (result) => {
+              if (result) {
+                resolve(result);
+              } else {
+                reject(new Error("Image rotation failed."));
+              }
+            },
+            outputType,
+            0.94
+          );
+        }
+      );
+
+      if (blob.size > MAX_FILE_SIZE) {
+        throw new Error(
+          "The rotated image exceeds the 10 MB limit."
+        );
+      }
+
+      const extension =
+        outputType === "image/png" ? "png" : "jpg";
+
+      const rotatedFile = new File(
+        [blob],
+        `receipt-${Date.now()}.${extension}`,
+        {
+          type: outputType,
+          lastModified: Date.now(),
+        }
+      );
+
+      setFile(rotatedFile);
+
+      toast.success("Receipt rotated successfully.");
+    } catch (error) {
+      console.error("[ReceiptScan] Rotation error:", error);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Unable to rotate receipt image."
+      );
+    } finally {
+      URL.revokeObjectURL(originalUrl);
+      setIsRotating(false);
+    }
+  }
 
   function handleFile(
     selectedFile: File,
     selectedSource: ImageSource
   ) {
     if (!ALLOWED_TYPES.includes(selectedFile.type)) {
-      toast.error("Please select a JPG, PNG or WebP receipt image.");
+      toast.error(
+        "Please select a JPG, PNG or WebP receipt image."
+      );
       return;
     }
 
@@ -289,7 +490,10 @@ async function handleRotate() {
   function clearSelectedFile() {
     setFile(null);
     setExtraction(null);
+    setItems([]);
+    setReceiptId("");
     setError("");
+    setDetails(initialDetails);
     setStep("capture");
   }
 
@@ -301,62 +505,63 @@ async function handleRotate() {
     setError("");
     setDetails(initialDetails);
     setSource("camera");
+    setProcessingStage("preparing");
     setStep("capture");
   }
 
   function handleExtraction() {
-    if (!file || isBusy) {
-      return;
-    }
+    if (!file || isBusy || isRotating) return;
 
     setError("");
+    setProcessingStage("preparing");
     setStep("processing");
 
     const formData = new FormData();
+
     formData.append("image", file);
 
     startExtraction(async () => {
       try {
-        const result = await extractScannedReceipt(formData);
+        await waitForPaint();
+
+        setProcessingStage("uploading");
+
+        await waitForPaint();
+
+        console.info("[ReceiptScan] Starting extraction", {
+          fileName: file.name,
+          fileSize: file.size,
+          fileType: file.type,
+        });
+
+        const extractionPromise = extractScannedReceipt(formData);
+
+        setProcessingStage("extracting");
+
+        const result = await extractionPromise;
 
         if (!result.success || !result.extraction) {
-          setError(result.message);
-          setStep("preview");
-          toast.error(result.message);
-          return;
+          throw new Error(
+            result.message || "Receipt extraction failed."
+          );
         }
 
         const data = result.extraction;
+
+        setProcessingStage("identifying");
 
         setExtraction(data);
 
         setDetails((previous) => ({
           ...previous,
-
-          merchant_name:
-            data.merchant.name ?? "",
-
-          receipt_date:
-            data.transaction.date ?? "",
-
-          currency_code:
-            data.transaction.currency_code ?? "",
-
-          payment_method:
-            data.transaction.payment_method ?? "",
-
-          subtotal:
-            toInputValue(data.amounts.subtotal),
-
-          tax_amount:
-            toInputValue(data.amounts.tax_amount),
-
-          discount_amount:
-            toInputValue(data.amounts.discount_amount),
-
-          total_amount:
-            toInputValue(data.amounts.total_amount),
-
+          merchant_name: data.merchant.name ?? "",
+          receipt_date: data.transaction.date ?? "",
+          currency_code: data.transaction.currency_code ?? "",
+          payment_method: data.transaction.payment_method ?? "",
+          subtotal: toInputValue(data.amounts.subtotal),
+          tax_amount: toInputValue(data.amounts.tax_amount),
+          discount_amount: toInputValue(data.amounts.discount_amount),
+          total_amount: toInputValue(data.amounts.total_amount),
           notes: buildExtractionNotes(
             previous.notes,
             data
@@ -366,19 +571,16 @@ async function handleRotate() {
         setItems(
           data.items.map((item) => ({
             id: crypto.randomUUID(),
-
             item_name: item.item_name ?? "",
-
-            quantity:
-              toInputValue(item.quantity),
-
-            unit_price:
-              toInputValue(item.unit_price),
-
-            total_price:
-              toInputValue(item.total_price),
+            quantity: toInputValue(item.quantity),
+            unit_price: toInputValue(item.unit_price),
+            total_price: toInputValue(item.total_price),
           }))
         );
+
+        setProcessingStage("review");
+
+        await waitForPaint();
 
         setStep("review");
 
@@ -390,10 +592,22 @@ async function handleRotate() {
           );
         }
       } catch (error) {
-        console.error("Receipt extraction error:", error);
+        console.error("[ReceiptScan] Extraction failed:", {
+          error,
+          fileName: file.name,
+          fileSize: file.size,
+          fileType: file.type,
+        });
+
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Unknown extraction error.";
 
         setError(
-          "Unable to analyze your receipt. Please try again."
+          process.env.NODE_ENV === "development"
+            ? `Extraction failed: ${message}`
+            : "Unable to analyze your receipt. Please try again."
         );
 
         setStep("preview");
@@ -419,8 +633,24 @@ async function handleRotate() {
       return;
     }
 
-    if (!/^[A-Z]{3}$/.test(details.currency_code.trim().toUpperCase())) {
+    if (
+      !/^[A-Z]{3}$/.test(
+        details.currency_code.trim().toUpperCase()
+      )
+    ) {
       toast.error("Please provide a valid currency code.");
+      return;
+    }
+
+    const amounts = [
+      details.subtotal,
+      details.tax_amount,
+      details.discount_amount,
+      details.total_amount,
+    ];
+
+    if (amounts.some((value) => !isValidNumber(value) || Number(value) < 0)) {
+      toast.error("Please check all receipt amounts.");
       return;
     }
 
@@ -489,7 +719,7 @@ async function handleRotate() {
 
         toast.success(result.message);
       } catch (error) {
-        console.error("Receipt save error:", error);
+        console.error("[ReceiptScan] Save failed:", error);
 
         setError(
           "Unable to save your receipt. Please try again."
@@ -501,7 +731,7 @@ async function handleRotate() {
   }
 
   return (
-    <div className="space-y-6 sm:space-y-7">
+    <div className="min-w-0 space-y-6 sm:space-y-7">
       <ScanHeader />
 
       {error && (
@@ -518,7 +748,7 @@ async function handleRotate() {
       )}
 
       {step === "capture" && (
-        <div className="grid items-start gap-5 xl:grid-cols-[1fr_320px]">
+        <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[1fr_320px]">
           <ScanCamera
             onCapture={(selectedFile) =>
               handleFile(selectedFile, "camera")
@@ -560,26 +790,24 @@ async function handleRotate() {
       )}
 
       {step === "preview" && imageUrl && (
-        <div className="mx-auto max-w-2xl space-y-4">
+        <div className="mx-auto w-full max-w-2xl space-y-4">
           <button
             type="button"
             onClick={() => setStep("capture")}
-            className="flex items-center gap-2 text-xs font-semibold text-neutral-500 transition hover:text-neutral-950"
+            className="flex min-h-10 items-center gap-2 text-xs font-semibold text-neutral-500 transition hover:text-neutral-950"
           >
             <ArrowLeft size={15} />
             Back to scanner
           </button>
 
-         
-<ScanPreview
-  imageUrl={imageUrl}
-  onRetake={clearSelectedFile}
-  onRotate={handleRotate}
-  onReplace={clearSelectedFile}
-  onContinue={handleExtraction}
-  rotating={isRotating}
-/>
-
+          <ScanPreview
+            imageUrl={imageUrl}
+            onRetake={clearSelectedFile}
+            onRotate={handleRotate}
+            onReplace={clearSelectedFile}
+            onContinue={handleExtraction}
+            rotating={isRotating}
+          />
 
           <p className="flex items-center justify-center gap-2 text-[11px] text-neutral-400">
             <Sparkles size={14} />
@@ -589,40 +817,15 @@ async function handleRotate() {
       )}
 
       {step === "processing" && (
-        <div className="mx-auto flex min-h-[380px] max-w-lg flex-col items-center justify-center rounded-3xl border border-neutral-200 bg-white p-8 text-center shadow-sm">
-          <span className="flex size-16 items-center justify-center rounded-2xl bg-neutral-950 text-white shadow-lg">
-            <Sparkles size={27} className="animate-pulse" />
-          </span>
-
-          <h2 className="mt-6 text-lg font-bold text-neutral-950">
-            Analyzing your receipt
-          </h2>
-
-          <p className="mt-2 max-w-xs text-xs leading-6 text-neutral-500">
-            Gemini is identifying your merchant, transaction
-            information, purchased items and financial amounts.
-          </p>
-
-          <div
-            className="mt-7 h-1.5 w-full max-w-[240px] overflow-hidden rounded-full bg-neutral-100"
-            role="progressbar"
-            aria-label="Receipt extraction in progress"
-          >
-            <div className="h-full w-1/2 animate-pulse rounded-full bg-neutral-950" />
-          </div>
-
-          <p className="mt-4 text-[10px] text-neutral-400">
-            Please keep this page open while processing.
-          </p>
-        </div>
+        <ProcessingView stage={processingStage} />
       )}
 
       {step === "review" && (
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <button
             type="button"
             onClick={() => setStep("preview")}
-            className="flex items-center gap-2 text-xs font-semibold text-neutral-500 transition hover:text-neutral-950"
+            className="flex min-h-10 items-center gap-2 text-xs font-semibold text-neutral-500 transition hover:text-neutral-950"
           >
             <ArrowLeft size={15} />
             Back to preview
@@ -641,9 +844,8 @@ async function handleRotate() {
                     Confidence:{" "}
                     {Math.round(
                       extraction.quality.overall_confidence * 100
-                    )}%
-                    {" · "}
-                    Image quality:{" "}
+                    )}
+                    % · Image quality:{" "}
                     {extraction.quality.image_quality}
                   </p>
                 </div>
@@ -652,7 +854,7 @@ async function handleRotate() {
                   type="button"
                   disabled={isBusy}
                   onClick={handleExtraction}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-neutral-200 px-3 text-[11px] font-semibold transition hover:bg-neutral-50 disabled:opacity-40"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-200 px-4 text-xs font-semibold transition hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <RefreshCw size={14} />
                   Extract again
@@ -677,8 +879,8 @@ async function handleRotate() {
             </div>
           )}
 
-          <div className="grid items-start gap-5 xl:grid-cols-2">
-            <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100 p-3">
+          <div className="grid min-w-0 items-start gap-5 xl:grid-cols-2">
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-100 p-3">
               <p className="px-2 py-2 text-xs font-bold text-neutral-800">
                 Original receipt
               </p>
