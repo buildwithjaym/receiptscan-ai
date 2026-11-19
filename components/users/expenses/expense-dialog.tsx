@@ -1,10 +1,10 @@
-
 "use client";
 
 import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { createExpense, updateExpense } from "@/app/users/expenses/actions";
 import { toast } from "sonner";
-import { X, Save, Plus, ReceiptText, LoaderCircle } from "lucide-react";
+import { LoaderCircle, Plus, ReceiptText, Save, X } from "lucide-react";
+
 import type { Expense } from "./types";
 
 type Props = {
@@ -16,17 +16,13 @@ type Props = {
 };
 
 const inputClass =
-  "h-11 w-full rounded-xl border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/5";
+  "min-h-11 w-full rounded-xl border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none transition placeholder:text-neutral-400 focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/5";
 
-const labelClass =
-  "mb-2 block text-xs font-semibold text-neutral-700";
+const labelClass = "mb-2 block text-xs font-semibold text-neutral-700";
 
 function todayDate() {
   const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
 export default function ExpenseDialog({
@@ -37,7 +33,6 @@ export default function ExpenseDialog({
   onSuccess,
 }: Props) {
   const [loading, startTransition] = useTransition();
-
   const [merchant, setMerchant] = useState("");
   const [date, setDate] = useState(todayDate());
   const [category, setCategory] = useState("");
@@ -67,10 +62,10 @@ export default function ExpenseDialog({
   useEffect(() => {
     if (!open) return;
 
+    const previousOverflow = document.body.style.overflow;
+
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape" && !loading) {
-        onOpenChange(false);
-      }
+      if (event.key === "Escape" && !loading) onOpenChange(false);
     }
 
     document.addEventListener("keydown", handleEscape);
@@ -78,7 +73,7 @@ export default function ExpenseDialog({
 
     return () => {
       document.removeEventListener("keydown", handleEscape);
-      document.body.style.overflow = "";
+      document.body.style.overflow = previousOverflow;
     };
   }, [open, loading, onOpenChange]);
 
@@ -86,12 +81,9 @@ export default function ExpenseDialog({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
     const formData = new FormData(event.currentTarget);
 
-    if (expense) {
-      formData.append("id", expense.id);
-    }
+    if (expense) formData.append("id", expense.id);
 
     startTransition(async () => {
       const result = expense
@@ -111,7 +103,7 @@ export default function ExpenseDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[110] flex items-end justify-center bg-black/45 backdrop-blur-[3px] animate-in fade-in duration-200 sm:items-center sm:p-5"
+      className="fixed inset-0 z-[115] flex items-end justify-center bg-black/45 p-0 backdrop-blur-[3px] animate-in fade-in duration-200 sm:items-center sm:p-5"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !loading) {
           onOpenChange(false);
@@ -122,26 +114,21 @@ export default function ExpenseDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="expense-dialog-title"
-        className="flex max-h-[92dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[26px] border border-white/70 bg-white shadow-2xl animate-in slide-in-from-bottom-6 duration-300 sm:rounded-3xl"
+        className="flex max-h-[94dvh] w-full max-w-[560px] flex-col overflow-hidden rounded-t-[26px] border border-white/70 bg-white shadow-2xl animate-in slide-in-from-bottom-6 duration-300 sm:max-h-[90dvh] sm:rounded-3xl"
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-5 py-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <span className="flex size-10 items-center justify-center rounded-xl bg-neutral-950 text-white">
-              {expense ? (
-                <ReceiptText size={18} />
-              ) : (
-                <Plus size={19} />
-              )}
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-100 px-4 py-3.5 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-950 text-white">
+              {expense ? <ReceiptText size={18} /> : <Plus size={19} />}
             </span>
-
-            <div>
+            <div className="min-w-0">
               <h2
                 id="expense-dialog-title"
-                className="text-base font-bold text-neutral-950"
+                className="text-sm font-bold text-neutral-950 sm:text-base"
               >
                 {expense ? "Edit expense" : "Add expense"}
               </h2>
-              <p className="mt-0.5 text-[11px] text-neutral-500">
+              <p className="mt-0.5 text-[10px] text-neutral-500 sm:text-[11px]">
                 {expense
                   ? "Update your transaction information."
                   : "Enter the details of your purchase."}
@@ -154,7 +141,7 @@ export default function ExpenseDialog({
             disabled={loading}
             onClick={() => onOpenChange(false)}
             aria-label="Close dialog"
-            className="flex size-9 items-center justify-center rounded-full border border-neutral-200 text-neutral-500 transition hover:bg-neutral-100 disabled:opacity-50"
+            className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-neutral-200 text-neutral-500 transition hover:bg-neutral-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
           >
             <X size={17} />
           </button>
@@ -162,7 +149,7 @@ export default function ExpenseDialog({
 
         <form
           onSubmit={handleSubmit}
-          className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6"
+          className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5"
         >
           <div>
             <label htmlFor="merchant_name" className={labelClass}>
@@ -172,7 +159,7 @@ export default function ExpenseDialog({
               id="merchant_name"
               name="merchant_name"
               value={merchant}
-              onChange={(e) => setMerchant(e.target.value)}
+              onChange={(event) => setMerchant(event.target.value)}
               placeholder="e.g. SM Supermarket"
               required
               maxLength={200}
@@ -181,7 +168,7 @@ export default function ExpenseDialog({
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
+            <div className="min-w-0">
               <label htmlFor="receipt_date" className={labelClass}>
                 Purchase date *
               </label>
@@ -190,13 +177,13 @@ export default function ExpenseDialog({
                 name="receipt_date"
                 type="date"
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={(event) => setDate(event.target.value)}
                 required
                 className={inputClass}
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label htmlFor="category_id" className={labelClass}>
                 Category
               </label>
@@ -204,7 +191,7 @@ export default function ExpenseDialog({
                 id="category_id"
                 name="category_id"
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(event) => setCategory(event.target.value)}
                 className={inputClass}
               >
                 <option value="">Uncategorized</option>
@@ -225,7 +212,7 @@ export default function ExpenseDialog({
               id="currency_code"
               name="currency_code"
               value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
+              onChange={(event) => setCurrency(event.target.value)}
               className={inputClass}
             >
               <option value="PHP">PHP — Philippine Peso</option>
@@ -242,7 +229,7 @@ export default function ExpenseDialog({
               Purchase breakdown
             </h3>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
               <div>
                 <label htmlFor="subtotal" className={labelClass}>
                   Subtotal
@@ -254,7 +241,7 @@ export default function ExpenseDialog({
                   min="0"
                   step="0.01"
                   value={subtotal}
-                  onChange={(e) => setSubtotal(e.target.value)}
+                  onChange={(event) => setSubtotal(event.target.value)}
                   required
                   className={inputClass}
                 />
@@ -271,7 +258,7 @@ export default function ExpenseDialog({
                   min="0"
                   step="0.01"
                   value={tax}
-                  onChange={(e) => setTax(e.target.value)}
+                  onChange={(event) => setTax(event.target.value)}
                   required
                   className={inputClass}
                 />
@@ -288,7 +275,7 @@ export default function ExpenseDialog({
                   min="0"
                   step="0.01"
                   value={discount}
-                  onChange={(e) => setDiscount(e.target.value)}
+                  onChange={(event) => setDiscount(event.target.value)}
                   required
                   className={inputClass}
                 />
@@ -305,7 +292,7 @@ export default function ExpenseDialog({
                   min="0"
                   step="0.01"
                   value={total}
-                  onChange={(e) => setTotal(e.target.value)}
+                  onChange={(event) => setTotal(event.target.value)}
                   required
                   className={`${inputClass} font-bold`}
                 />
@@ -321,7 +308,7 @@ export default function ExpenseDialog({
               id="payment_method"
               name="payment_method"
               value={paymentMethod}
-              onChange={(e) => setPaymentMethod(e.target.value)}
+              onChange={(event) => setPaymentMethod(event.target.value)}
               className={inputClass}
             >
               <option value="">Not specified</option>
@@ -342,20 +329,20 @@ export default function ExpenseDialog({
               id="notes"
               name="notes"
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(event) => setNotes(event.target.value)}
               rows={3}
               maxLength={2000}
               placeholder="Additional purchase details..."
-              className="w-full resize-none rounded-xl border border-neutral-200 bg-white p-3 text-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/5"
+              className="min-h-24 w-full resize-y rounded-xl border border-neutral-200 bg-white p-3 text-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/5"
             />
           </div>
 
-          <div className="sticky bottom-0 flex gap-3 border-t border-neutral-100 bg-white py-4">
+          <div className="sticky bottom-0 grid grid-cols-1 gap-2 border-t border-neutral-100 bg-white py-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:grid-cols-[1fr_1.5fr] sm:gap-3 sm:py-4">
             <button
               type="button"
               disabled={loading}
               onClick={() => onOpenChange(false)}
-              className="h-12 flex-1 rounded-xl border border-neutral-200 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-50"
+              className="min-h-12 rounded-xl border border-neutral-200 px-4 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
             >
               Cancel
             </button>
@@ -363,14 +350,13 @@ export default function ExpenseDialog({
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex h-12 flex-[1.5] items-center justify-center gap-2 rounded-xl bg-neutral-950 text-xs font-bold text-white transition hover:bg-neutral-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-neutral-950 px-4 text-xs font-bold text-white transition hover:bg-neutral-800 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-2"
             >
               {loading ? (
                 <LoaderCircle size={16} className="animate-spin" />
               ) : (
                 <Save size={16} />
               )}
-
               {loading
                 ? "Saving..."
                 : expense
