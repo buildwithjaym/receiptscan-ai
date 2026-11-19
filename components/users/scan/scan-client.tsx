@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
@@ -22,12 +21,16 @@ import ScanHeader from "./scan-header";
 
 import type { ReceiptDetails } from "./scan-receipt-details";
 import type { ScanReceiptItem } from "./scan-receipt-items";
-import type { ReceiptExtraction } from "@/lib/ai/receipt-schema";
+import ScanReceiptItems from "./scan-receipt-items";
 
 import {
   extractScannedReceipt,
   saveScannedReceipt,
 } from "@/app/users/scan/actions";
+
+type ReceiptExtraction = NonNullable<
+  Awaited<ReturnType<typeof extractScannedReceipt>>["extraction"]
+>;
 
 type Category = {
   id: string;
@@ -48,6 +51,14 @@ type Step =
 
 type ImageSource = "camera" | "upload";
 
+const MAX_FILE_SIZE = 10 * 1024 * 1024;
+
+const ALLOWED_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+];
+
 const initialDetails: ReceiptDetails = {
   merchant_name: "",
   receipt_date: "",
@@ -61,7 +72,82 @@ const initialDetails: ReceiptDetails = {
   notes: "",
 };
 
+function getLocalDate(): string {
+  const date = new Date();
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function toInputValue(value: number | null | undefined): string {
+  return value === null || value === undefined
+    ? ""
+    : String(value);
+}
+
+function buildExtractionNotes(
+  existingNotes: string,
+  data: ReceiptExtraction
+): string {
+  const generatedPrefixes = [
+    "Branch:",
+    "Merchant address:",
+    "Contact number:",
+    "TIN:",
+    "Receipt number:",
+    "Transaction time:",
+  ];
+
+  const preservedNotes = existingNotes
+    .split("\n")
+    .filter(
+      (line) =>
+        !generatedPrefixes.some((prefix) =>
+          line.startsWith(prefix)
+        )
+    );
+
+  const extractedNotes = [
+    data.merchant.branch
+      ? `Branch: ${data.merchant.branch}`
+      : "",
+    data.merchant.address
+      ? `Merchant address: ${data.merchant.address}`
+      : "",
+    data.merchant.contact_number
+      ? `Contact number: ${data.merchant.contact_number}`
+      : "",
+    data.merchant.tin
+      ? `TIN: ${data.merchant.tin}`
+      : "",
+    data.merchant.receipt_number
+      ? `Receipt number: ${data.merchant.receipt_number}`
+      : "",
+    data.transaction.time
+      ? `Transaction time: ${data.transaction.time}`
+      : "",
+  ].filter(Boolean);
+
+  return [
+    ...preservedNotes,
+    ...extractedNotes,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function isValidNumber(value: string): boolean {
+  return (
+    value.trim() !== "" &&
+    Number.isFinite(Number(value))
+  );
+}
+
 export default function ScanClient({ categories }: Props) {
+  const [isRotating, setIsRotating] = useState(false);
   const [step, setStep] = useState<Step>("capture");
 
   const [file, setFile] = useState<File | null>(null);
@@ -72,6 +158,7 @@ export default function ScanClient({ categories }: Props) {
     useState<ReceiptDetails>(initialDetails);
 
   const [items, setItems] = useState<ScanReceiptItem[]>([]);
+
   const [extraction, setExtraction] =
     useState<ReceiptExtraction | null>(null);
 
@@ -90,23 +177,91 @@ export default function ScanClient({ categories }: Props) {
     }
 
     const url = URL.createObjectURL(file);
+
     setImageUrl(url);
 
-    return () => URL.revokeObjectURL(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
   }, [file]);
+
+async function handleRotate() {
+  if (!file || isRotating) return;
+
+  setIsRotating(true);
+
+  const originalUrl = URL.createObjectURL(file);
+
+  try {
+    const image = new Image();
+    image.src = originalUrl;
+
+    await image.decode();
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = image.naturalHeight;
+    canvas.height = image.naturalWidth;
+
+    const context = canvas.getContext("2d");
+
+    if (!context) {
+      throw new Error("Unable to create image canvas.");
+    }
+
+    context.translate(
+      canvas.width / 2,
+      canvas.height / 2
+    );
+
+    context.rotate(Math.PI / 2);
+
+    context.drawImage(
+      image,
+      -image.naturalWidth / 2,
+      -image.naturalHeight / 2
+    );
+
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (result) => {
+          if (result) {
+            resolve(result);
+          } else {
+            reject(new Error("Image rotation failed."));
+          }
+        },
+        file.type
+      );
+    });
+
+    const rotatedFile = new File(
+      [blob],
+      file.name,
+      {
+        type: file.type,
+        lastModified: Date.now(),
+      }
+    );
+
+    setFile(rotatedFile);
+
+    toast.success("Receipt rotated successfully.");
+  } catch (error) {
+    console.error("Image rotation error:", error);
+    toast.error("Unable to rotate receipt image.");
+  } finally {
+    URL.revokeObjectURL(originalUrl);
+    setIsRotating(false);
+  }
+}
 
   function handleFile(
     selectedFile: File,
     selectedSource: ImageSource
   ) {
-    const supportedTypes = [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-    ];
-
-    if (!supportedTypes.includes(selectedFile.type)) {
-      toast.error("Please use a JPG, PNG or WebP image.");
+    if (!ALLOWED_TYPES.includes(selectedFile.type)) {
+      toast.error("Please select a JPG, PNG or WebP receipt image.");
       return;
     }
 
@@ -115,16 +270,27 @@ export default function ScanClient({ categories }: Props) {
       return;
     }
 
-    if (selectedFile.size > 10 * 1024 * 1024) {
+    if (selectedFile.size > MAX_FILE_SIZE) {
       toast.error("Receipt images must not exceed 10 MB.");
       return;
     }
 
     setError("");
     setExtraction(null);
+    setItems([]);
+    setReceiptId("");
+    setDetails(initialDetails);
+
     setFile(selectedFile);
     setSource(selectedSource);
     setStep("preview");
+  }
+
+  function clearSelectedFile() {
+    setFile(null);
+    setExtraction(null);
+    setError("");
+    setStep("capture");
   }
 
   function resetScan() {
@@ -133,7 +299,7 @@ export default function ScanClient({ categories }: Props) {
     setExtraction(null);
     setReceiptId("");
     setError("");
-    setDetails({ ...initialDetails });
+    setDetails(initialDetails);
     setSource("camera");
     setStep("capture");
   }
@@ -180,60 +346,37 @@ export default function ScanClient({ categories }: Props) {
             data.transaction.payment_method ?? "",
 
           subtotal:
-            data.amounts.subtotal === null
-              ? ""
-              : String(data.amounts.subtotal),
+            toInputValue(data.amounts.subtotal),
 
           tax_amount:
-            data.amounts.tax_amount === null
-              ? ""
-              : String(data.amounts.tax_amount),
+            toInputValue(data.amounts.tax_amount),
 
           discount_amount:
-            data.amounts.discount_amount === null
-              ? ""
-              : String(data.amounts.discount_amount),
+            toInputValue(data.amounts.discount_amount),
 
           total_amount:
-            data.amounts.total_amount === null
-              ? ""
-              : String(data.amounts.total_amount),
+            toInputValue(data.amounts.total_amount),
 
-          notes: [
+          notes: buildExtractionNotes(
             previous.notes,
-            data.merchant.branch
-              ? `Branch: ${data.merchant.branch}`
-              : "",
-            data.merchant.address
-              ? `Merchant address: ${data.merchant.address}`
-              : "",
-            data.merchant.receipt_number
-              ? `Receipt number: ${data.merchant.receipt_number}`
-              : "",
-            data.transaction.time
-              ? `Transaction time: ${data.transaction.time}`
-              : "",
-          ]
-            .filter(Boolean)
-            .join("\n"),
+            data
+          ),
         }));
 
         setItems(
           data.items.map((item) => ({
             id: crypto.randomUUID(),
-            item_name: item.item_name,
+
+            item_name: item.item_name ?? "",
+
             quantity:
-              item.quantity === null
-                ? ""
-                : String(item.quantity),
+              toInputValue(item.quantity),
+
             unit_price:
-              item.unit_price === null
-                ? ""
-                : String(item.unit_price),
+              toInputValue(item.unit_price),
+
             total_price:
-              item.total_price === null
-                ? ""
-                : String(item.total_price),
+              toInputValue(item.total_price),
           }))
         );
 
@@ -243,14 +386,18 @@ export default function ScanClient({ categories }: Props) {
 
         if (data.quality.warnings.length > 0) {
           toast.warning(
-            "Some information needs manual verification."
+            "Some receipt information needs manual verification."
           );
         }
       } catch (error) {
-        console.error("Receipt extraction failed:", error);
+        console.error("Receipt extraction error:", error);
 
-        setError("Unable to analyze your receipt. Please try again.");
+        setError(
+          "Unable to analyze your receipt. Please try again."
+        );
+
         setStep("preview");
+
         toast.error("Receipt extraction failed.");
       }
     });
@@ -262,17 +409,70 @@ export default function ScanClient({ categories }: Props) {
       return;
     }
 
+    if (!details.merchant_name.trim()) {
+      toast.error("Please enter the merchant name.");
+      return;
+    }
+
+    if (!details.receipt_date) {
+      toast.error("Please verify the receipt date.");
+      return;
+    }
+
+    if (!/^[A-Z]{3}$/.test(details.currency_code.trim().toUpperCase())) {
+      toast.error("Please provide a valid currency code.");
+      return;
+    }
+
+    const invalidItem = items.find(
+      (item) =>
+        !item.item_name.trim() ||
+        !isValidNumber(item.quantity) ||
+        Number(item.quantity) <= 0 ||
+        !isValidNumber(item.unit_price) ||
+        Number(item.unit_price) < 0 ||
+        !isValidNumber(item.total_price) ||
+        Number(item.total_price) < 0
+    );
+
+    if (invalidItem) {
+      toast.error(
+        "Please complete and verify all receipt item information."
+      );
+      return;
+    }
+
     const formData = new FormData();
 
     formData.append("image", file);
     formData.append("source", source);
-    formData.append("details", JSON.stringify(details));
-    formData.append("items", JSON.stringify(items));
+
+    formData.append(
+      "details",
+      JSON.stringify({
+        ...details,
+        currency_code: details.currency_code.toUpperCase(),
+      })
+    );
+
+    formData.append(
+      "items",
+      JSON.stringify(
+        items.map((item) => ({
+          item_name: item.item_name.trim(),
+          quantity: Number(item.quantity),
+          unit_price: Number(item.unit_price),
+          total_price: Number(item.total_price),
+        }))
+      )
+    );
 
     formData.append(
       "extractionMetadata",
       JSON.stringify(extraction?.quality ?? null)
     );
+
+    setError("");
 
     startSaving(async () => {
       try {
@@ -284,15 +484,17 @@ export default function ScanClient({ categories }: Props) {
           return;
         }
 
-        setError("");
         setReceiptId(result.receiptId ?? "");
         setStep("success");
 
         toast.success(result.message);
       } catch (error) {
-        console.error("Receipt save failed:", error);
+        console.error("Receipt save error:", error);
 
-        setError("Unable to save your receipt. Please try again.");
+        setError(
+          "Unable to save your receipt. Please try again."
+        );
+
         toast.error("Something went wrong while saving.");
       }
     });
@@ -307,6 +509,7 @@ export default function ScanClient({ categories }: Props) {
           message={error}
           onRetry={() => {
             setError("");
+
             if (step === "preview") {
               handleExtraction();
             }
@@ -324,7 +527,7 @@ export default function ScanClient({ categories }: Props) {
 
           <aside className="space-y-4">
             <div className="rounded-2xl border border-neutral-200 bg-white p-5">
-              <h2 className="text-sm font-bold">
+              <h2 className="text-sm font-bold text-neutral-950">
                 Scan your receipt
               </h2>
 
@@ -367,25 +570,21 @@ export default function ScanClient({ categories }: Props) {
             Back to scanner
           </button>
 
-          <ScanPreview
-            imageUrl={imageUrl}
-            onRetake={() => {
-              setFile(null);
-              setExtraction(null);
-              setStep("capture");
-            }}
-            onReplace={() => {
-              setFile(null);
-              setExtraction(null);
-              setStep("capture");
-            }}
-            onContinue={handleExtraction}
-          />
+         
+<ScanPreview
+  imageUrl={imageUrl}
+  onRetake={clearSelectedFile}
+  onRotate={handleRotate}
+  onReplace={clearSelectedFile}
+  onContinue={handleExtraction}
+  rotating={isRotating}
+/>
 
-          <div className="flex items-center justify-center gap-2 text-[11px] text-neutral-400">
+
+          <p className="flex items-center justify-center gap-2 text-[11px] text-neutral-400">
             <Sparkles size={14} />
             Powered by Gemini AI receipt extraction
-          </div>
+          </p>
         </div>
       )}
 
@@ -395,7 +594,7 @@ export default function ScanClient({ categories }: Props) {
             <Sparkles size={27} className="animate-pulse" />
           </span>
 
-          <h2 className="mt-6 text-lg font-bold">
+          <h2 className="mt-6 text-lg font-bold text-neutral-950">
             Analyzing your receipt
           </h2>
 
@@ -404,7 +603,11 @@ export default function ScanClient({ categories }: Props) {
             information, purchased items and financial amounts.
           </p>
 
-          <div className="mt-7 h-1.5 w-full max-w-[220px] overflow-hidden rounded-full bg-neutral-100">
+          <div
+            className="mt-7 h-1.5 w-full max-w-[240px] overflow-hidden rounded-full bg-neutral-100"
+            role="progressbar"
+            aria-label="Receipt extraction in progress"
+          >
             <div className="h-full w-1/2 animate-pulse rounded-full bg-neutral-950" />
           </div>
 
@@ -429,7 +632,7 @@ export default function ScanClient({ categories }: Props) {
             <div className="rounded-2xl border border-neutral-200 bg-white p-4">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="flex items-center gap-2 text-xs font-bold">
+                  <p className="flex items-center gap-2 text-xs font-bold text-neutral-900">
                     <ShieldCheck size={16} />
                     AI extraction complete
                   </p>
@@ -438,8 +641,9 @@ export default function ScanClient({ categories }: Props) {
                     Confidence:{" "}
                     {Math.round(
                       extraction.quality.overall_confidence * 100
-                    )}
-                    % · Image quality:{" "}
+                    )}%
+                    {" · "}
+                    Image quality:{" "}
                     {extraction.quality.image_quality}
                   </p>
                 </div>
