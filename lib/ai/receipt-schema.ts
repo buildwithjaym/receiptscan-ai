@@ -8,12 +8,14 @@ export type ReceiptExtraction = {
     tin: string | null;
     receipt_number: string | null;
   };
+
   transaction: {
     date: string | null;
     time: string | null;
     currency_code: string | null;
     payment_method: string | null;
   };
+
   amounts: {
     subtotal: number | null;
     tax_amount: number | null;
@@ -24,38 +26,34 @@ export type ReceiptExtraction = {
     amount_paid: number | null;
     change: number | null;
   };
+
   tax_details: {
     vatable_sales: number | null;
     vat_amount: number | null;
     vat_exempt_sales: number | null;
     zero_rated_sales: number | null;
   };
+
   items: {
     item_name: string;
     quantity: number | null;
     unit_price: number | null;
     total_price: number | null;
   }[];
+
   quality: {
     overall_confidence: number;
     confidence_by_field: {
       merchant: number;
-      date: number;
+      transaction_date: number;
       currency: number;
       amounts: number;
       items: number;
     };
-    image_quality: "good" | "fair" | "poor" | "unreadable";
+    image_quality: string;
     arithmetic_consistent: boolean | null;
     warnings: string[];
   };
-};
-
-const nullableNumber = {
-  anyOf: [
-    { type: "number" },
-    { type: "null" },
-  ],
 };
 
 const nullableString = {
@@ -65,13 +63,24 @@ const nullableString = {
   ],
 };
 
+const nullableNumber = {
+  anyOf: [
+    { type: "number" },
+    { type: "null" },
+  ],
+};
+
+const confidence = {
+  type: "number",
+  minimum: 0,
+  maximum: 1,
+};
+
 export const RECEIPT_RESPONSE_SCHEMA = {
   type: "object",
-  additionalProperties: false,
   properties: {
     merchant: {
       type: "object",
-      additionalProperties: false,
       properties: {
         name: nullableString,
         branch: nullableString,
@@ -89,9 +98,9 @@ export const RECEIPT_RESPONSE_SCHEMA = {
         "receipt_number",
       ],
     },
+
     transaction: {
       type: "object",
-      additionalProperties: false,
       properties: {
         date: nullableString,
         time: nullableString,
@@ -105,9 +114,9 @@ export const RECEIPT_RESPONSE_SCHEMA = {
         "payment_method",
       ],
     },
+
     amounts: {
       type: "object",
-      additionalProperties: false,
       properties: {
         subtotal: nullableNumber,
         tax_amount: nullableNumber,
@@ -129,9 +138,9 @@ export const RECEIPT_RESPONSE_SCHEMA = {
         "change",
       ],
     },
+
     tax_details: {
       type: "object",
-      additionalProperties: false,
       properties: {
         vatable_sales: nullableNumber,
         vat_amount: nullableNumber,
@@ -145,11 +154,11 @@ export const RECEIPT_RESPONSE_SCHEMA = {
         "zero_rated_sales",
       ],
     },
+
     items: {
       type: "array",
       items: {
         type: "object",
-        additionalProperties: false,
         properties: {
           item_name: { type: "string" },
           quantity: nullableNumber,
@@ -164,37 +173,29 @@ export const RECEIPT_RESPONSE_SCHEMA = {
         ],
       },
     },
+
     quality: {
       type: "object",
-      additionalProperties: false,
       properties: {
-        overall_confidence: {
-          type: "number",
-          minimum: 0,
-          maximum: 1,
-        },
+        overall_confidence: confidence,
         confidence_by_field: {
           type: "object",
-          additionalProperties: false,
           properties: {
-            merchant: { type: "number", minimum: 0, maximum: 1 },
-            date: { type: "number", minimum: 0, maximum: 1 },
-            currency: { type: "number", minimum: 0, maximum: 1 },
-            amounts: { type: "number", minimum: 0, maximum: 1 },
-            items: { type: "number", minimum: 0, maximum: 1 },
+            merchant: confidence,
+            transaction_date: confidence,
+            currency: confidence,
+            amounts: confidence,
+            items: confidence,
           },
           required: [
             "merchant",
-            "date",
+            "transaction_date",
             "currency",
             "amounts",
             "items",
           ],
         },
-        image_quality: {
-          type: "string",
-          enum: ["good", "fair", "poor", "unreadable"],
-        },
+        image_quality: { type: "string" },
         arithmetic_consistent: {
           anyOf: [
             { type: "boolean" },
@@ -223,4 +224,4 @@ export const RECEIPT_RESPONSE_SCHEMA = {
     "items",
     "quality",
   ],
-};
+} as const;
