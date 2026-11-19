@@ -3,6 +3,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
+import type { Expense } from "@/components/users/expenses/types";
 
 export type ActionResult = {
   success: boolean;
@@ -21,25 +22,48 @@ type ExpenseData = {
   tax_amount: number;
   discount_amount: number;
   total_amount: number;
-  source: "manual";
-  extraction_status: "manual";
-  verification_status: "unverified";
 };
 
-function getString(formData: FormData, key: string) {
+type CategoryRow = {
+  id: string;
+  name: string;
+};
+
+type ReceiptRow = Omit<
+  Expense,
+  "category_name" | "category_id"
+> & {
+  category_id: string | null;
+};
+function getString(formData: FormData, key: string): string {
   return String(formData.get(key) ?? "").trim();
 }
 
-function getAmount(formData: FormData, key: string) {
+function getAmount(formData: FormData, key: string): number | null {
   const raw = getString(formData, key);
 
   if (!raw) return 0;
 
   const value = Number(raw);
 
-  return Number.isFinite(value) && value >= 0
+  return Number.isFinite(value) &&
+    value >= 0 &&
+    value <= 999999999999
     ? value
     : null;
+}
+
+function isValidDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00.000Z`);
+
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+  );
 }
 
 async function getAuthenticatedClient() {
@@ -50,22 +74,18 @@ async function getAuthenticatedClient() {
     error,
   } = await supabase.auth.getUser();
 
-  if (error || !user) {
-    return { supabase, user: null };
-  }
-
-  return { supabase, user };
+  return {
+    supabase,
+    user: error ? null : user,
+  };
 }
 
 function validateExpense(
   formData: FormData
-):
-  | { data: ExpenseData }
-  | { error: string } {
+): { data: ExpenseData } | { error: string } {
   const merchant_name = getString(formData, "merchant_name");
   const receipt_date = getString(formData, "receipt_date");
   const category_id = getString(formData, "category_id") || null;
-
   const currency_code = getString(
     formData,
     "currency_code"
@@ -81,23 +101,12 @@ function validateExpense(
   const discount_amount = getAmount(formData, "discount_amount");
   const total_amount = getAmount(formData, "total_amount");
 
-  if (!merchant_name) {
-    return { error: "Merchant name is required." };
+  if (!merchant_name || merchant_name.length > 255) {
+    return { error: "Please enter a valid merchant name." };
   }
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(receipt_date)) {
+  if (!isValidDate(receipt_date)) {
     return { error: "Please provide a valid receipt date." };
-  }
-
-  const parsedDate = new Date(
-    `${receipt_date}T00:00:00.000Z`
-  );
-
-  if (
-    Number.isNaN(parsedDate.getTime()) ||
-    parsedDate.toISOString().slice(0, 10) !== receipt_date
-  ) {
-    return { error: "Invalid receipt date." };
   }
 
   if (!/^[A-Z]{3}$/.test(currency_code)) {
@@ -127,9 +136,6 @@ function validateExpense(
       tax_amount,
       discount_amount,
       total_amount,
-      source: "manual",
-      extraction_status: "manual",
-      verification_status: "unverified",
     },
   };
 }
@@ -138,7 +144,7 @@ async function validateCategory(
   supabase: Awaited<ReturnType<typeof createClient>>,
   categoryId: string | null,
   userId: string
-) {
+): Promise<boolean> {
   if (!categoryId) return true;
 
   const { data, error } = await supabase
@@ -155,6 +161,7 @@ function revalidateExpensePages() {
   revalidatePath("/users/expenses");
   revalidatePath("/users/dashboard");
   revalidatePath("/users/history");
+  revalidatePath("/users/scan");
 }
 
 export async function createExpense(
@@ -196,12 +203,15 @@ export async function createExpense(
     .insert({
       ...validated.data,
       user_id: user.id,
+      source: "manual",
+      extraction_status: "manual",
+      verification_status: "unverified",
     })
     .select("id")
     .single();
 
-  if (error) {
-    console.error("Create expense error:", error.message);
+  if (error || !data) {
+    console.error("Create expense error:", error?.message);
 
     return {
       success: false,
@@ -342,5 +352,84 @@ export async function deleteExpense(
   return {
     success: true,
     message: "Expense deleted successfully.",
+  };
+}
+
+export async function getExpensesForMonth(
+  monthKey: string
+): Promise<
+  | { success: true; expenses: Expense[] }
+  | { success: false; message: string; expenses: Expense[] }
+> {
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(monthKey);
+
+  if (!match) {
+    return {
+      success: false,
+      message: "The selected month is invalid.",
+      expenses: [],
+    };
+  }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+
+  const start = `${monthKey}-01`;
+  const end = `${monthKey}-${String(lastDay).padStart(2, "0")}`;
+
+  const { supabase, user } = await getAuthenticatedClient();
+
+  if (!user) {
+    return {
+      success: false,
+      message: "Your session has expired. Please log in again.",
+      expenses: [],
+    };
+  }
+
+  const { data, error } = await supabase
+    .from("receipts")
+    .select(
+      [
+        "id",
+        "category_id",
+        "merchant_name",
+        "merchant_address",
+        "receipt_number",
+        "receipt_date",
+        "currency_code",
+        "subtotal",
+        "tax_amount",
+        "discount_amount",
+        "total_amount",
+        "payment_method",
+        "image_path",
+        "source",
+        "extraction_status",
+        "verification_status",
+        "notes",
+        "created_at",
+        "updated_at",
+      ].join(", ")
+    )
+    .eq("user_id", user.id)
+    .gte("receipt_date", start)
+    .lte("receipt_date", end)
+    .order("receipt_date", { ascending: false });
+
+  if (error) {
+    console.error("Load monthly expenses error:", error.message);
+
+    return {
+      success: false,
+      message: "Unable to load receipts for this month.",
+      expenses: [],
+    };
+  }
+
+  return {
+    success: true,
+    expenses: (data ?? []) as unknown as Expense[],
   };
 }
