@@ -7,6 +7,7 @@ import {
   RotateCcw,
   Zap,
   ZapOff,
+  LoaderCircle,
 } from "lucide-react";
 
 type ScanControlsProps = {
@@ -29,13 +30,17 @@ export default function ScanControls({
   onStartCamera,
 }: ScanControlsProps) {
   return (
-    <div className="flex items-center justify-between gap-5 px-5 py-5 sm:px-8">
+    <div className="flex items-center justify-between gap-4 px-5 py-6 sm:px-8">
       <button
         type="button"
         onClick={onToggleFlash}
         disabled={!cameraActive}
         aria-label={flashEnabled ? "Turn flash off" : "Turn flash on"}
-        className="flex size-11 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-lg transition hover:bg-white/20 disabled:opacity-40"
+        className={`flex size-12 shrink-0 items-center justify-center rounded-full border backdrop-blur-xl transition-all duration-200 active:scale-90 disabled:cursor-not-allowed disabled:opacity-40 ${
+          flashEnabled
+            ? "border-white bg-white text-neutral-950"
+            : "border-white/25 bg-white/10 text-white hover:bg-white/20"
+        }`}
       >
         {flashEnabled ? <Zap size={19} /> : <ZapOff size={19} />}
       </button>
@@ -44,12 +49,12 @@ export default function ScanControls({
         type="button"
         onClick={cameraActive ? onCapture : onStartCamera}
         aria-label={cameraActive ? "Capture receipt" : "Start camera"}
-        className="flex size-[76px] items-center justify-center rounded-full border-[5px] border-white/80 bg-white shadow-[0_0_0_5px_rgba(255,255,255,0.15)] transition duration-200 hover:scale-105 active:scale-95"
+        className="group relative flex size-[82px] shrink-0 items-center justify-center rounded-full border-[5px] border-white bg-white/20 shadow-[0_0_0_5px_rgba(255,255,255,0.12)] backdrop-blur-md transition-all duration-200 hover:scale-105 active:scale-90"
       >
         {cameraActive ? (
-          <span className="size-[55px] rounded-full bg-neutral-950" />
+          <span className="size-[62px] rounded-full bg-neutral-950 transition-all duration-200 group-hover:scale-95" />
         ) : (
-          <Camera className="text-neutral-950" size={28} />
+          <Camera size={29} className="text-white" />
         )}
       </button>
 
@@ -57,8 +62,10 @@ export default function ScanControls({
         type="button"
         onClick={onSwitchCamera}
         disabled={!cameraActive}
-        aria-label="Switch camera"
-        className="flex size-11 items-center justify-center rounded-full border border-white/20 bg-white/10 text-white backdrop-blur-lg transition hover:bg-white/20 disabled:opacity-40"
+        aria-label={`Switch camera. Current camera: ${
+          facingMode === "environment" ? "rear" : "front"
+        }`}
+        className="flex size-12 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white backdrop-blur-xl transition-all duration-200 hover:bg-white/20 active:scale-90 disabled:cursor-not-allowed disabled:opacity-40"
       >
         <RotateCcw size={19} />
       </button>
