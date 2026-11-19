@@ -1,12 +1,6 @@
-
 "use client";
 
-import {
-  Search,
-  SlidersHorizontal,
-  CalendarDays,
-  X,
-} from "lucide-react";
+import { CalendarDays, Search, SlidersHorizontal, X } from "lucide-react";
 
 type Props = {
   search: string;
@@ -24,19 +18,21 @@ export default function ExpensesToolbar({
   onClear,
 }: Props) {
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-      <div className="relative flex-1">
+    <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="relative min-w-0 flex-1">
         <Search
           size={17}
-          className="absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400"
+          aria-hidden="true"
+          className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-neutral-400"
         />
 
         <input
           type="search"
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
-          placeholder="Search merchant or receipt..."
-          className="h-12 w-full rounded-xl border border-neutral-200 bg-white pl-11 pr-10 text-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/5"
+          placeholder="Search merchant, category, or receipt..."
+          aria-label="Search expenses"
+          className="h-12 w-full rounded-xl border border-neutral-200 bg-white pl-11 pr-11 text-sm outline-none transition placeholder:text-neutral-400 focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/5"
         />
 
         {search && (
@@ -44,9 +40,9 @@ export default function ExpensesToolbar({
             type="button"
             onClick={onClear}
             aria-label="Clear search"
-            className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-950"
+            className="absolute right-2 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-lg text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950"
           >
-            <X size={15} />
+            <X size={16} />
           </button>
         )}
       </div>
@@ -56,13 +52,13 @@ export default function ExpensesToolbar({
           type="button"
           onClick={onToggleFilters}
           aria-expanded={showFilters}
-          className={`inline-flex h-12 items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold transition ${
+          className={`inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border px-4 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-2 ${
             showFilters
               ? "border-neutral-950 bg-neutral-950 text-white"
               : "border-neutral-200 bg-white text-neutral-700 hover:bg-neutral-50"
           }`}
         >
-          <SlidersHorizontal size={16} />
+          <SlidersHorizontal size={16} className="shrink-0" />
           Filters
         </button>
 
@@ -71,12 +67,12 @@ export default function ExpensesToolbar({
           onClick={() => {
             document.getElementById("expenses-calendar")?.scrollIntoView({
               behavior: "smooth",
-              block: "center",
+              block: "start",
             });
           }}
-          className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50"
+          className="inline-flex min-h-12 min-w-0 items-center justify-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 text-xs font-semibold text-neutral-700 transition hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 focus-visible:ring-offset-2"
         >
-          <CalendarDays size={16} />
+          <CalendarDays size={16} className="shrink-0" />
           Calendar
         </button>
       </div>
