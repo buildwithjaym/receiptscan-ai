@@ -44,6 +44,7 @@ const BUCKET = "receipt-images";
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_METADATA_SIZE = 1024 * 1024;
 const MAX_ITEMS = 500;
+const MAX_AMOUNT = 999999999999;
 
 const ALLOWED_TYPES = [
   "image/jpeg",
@@ -57,13 +58,9 @@ function getString(value: unknown): string {
 
 function parseAmount(value: unknown): number | null {
   if (
-    typeof value !== "string" &&
-    typeof value !== "number"
+    (typeof value !== "string" && typeof value !== "number") ||
+    String(value).trim() === ""
   ) {
-    return null;
-  }
-
-  if (String(value).trim() === "") {
     return null;
   }
 
@@ -72,7 +69,7 @@ function parseAmount(value: unknown): number | null {
   if (
     !Number.isFinite(amount) ||
     amount < 0 ||
-    amount > 999999999999
+    amount > MAX_AMOUNT
   ) {
     return null;
   }
@@ -93,7 +90,9 @@ function isValidDate(value: string): boolean {
   );
 }
 
-function parseObject(value: FormDataEntryValue | null): Record<string, unknown> | null {
+function parseObject(
+  value: FormDataEntryValue | null
+): Record<string, unknown> | null {
   if (typeof value !== "string" || !value.trim()) {
     return null;
   }
@@ -115,7 +114,9 @@ function parseObject(value: FormDataEntryValue | null): Record<string, unknown> 
   }
 }
 
-function validateImage(value: FormDataEntryValue | null): value is File {
+function validateImage(
+  value: FormDataEntryValue | null
+): value is File {
   return (
     value instanceof File &&
     value.size > 0 &&
@@ -133,16 +134,10 @@ async function getAuthenticatedClient() {
   } = await supabase.auth.getUser();
 
   if (error || !user) {
-    return {
-      supabase,
-      user: null,
-    };
+    return { supabase, user: null };
   }
 
-  return {
-    supabase,
-    user,
-  };
+  return { supabase, user };
 }
 
 function validateDetails(
@@ -180,11 +175,13 @@ function validateDetails(
   }
 
   const categoryId = getString(input.category_id);
-
   const paymentMethod = getString(input.payment_method);
   const notes = getString(input.notes);
 
-  if (paymentMethod.length > 100 || notes.length > 5000) {
+  if (
+    paymentMethod.length > 100 ||
+    notes.length > 5000
+  ) {
     return null;
   }
 
@@ -195,7 +192,7 @@ function validateDetails(
     receipt_date: receiptDate,
     category_id: categoryId || null,
     currency_code: currencyCode,
-    subtotal,
+    subtotal: subtotal,
     tax_amount: taxAmount,
     discount_amount: discountAmount,
     total_amount: totalAmount,
@@ -204,7 +201,9 @@ function validateDetails(
   };
 }
 
-function validateItems(value: unknown): ReceiptItemInput[] | null {
+function validateItems(
+  value: unknown
+): ReceiptItemInput[] | null {
   if (!Array.isArray(value) || value.length > MAX_ITEMS) {
     return null;
   }
@@ -232,6 +231,7 @@ function validateItems(value: unknown): ReceiptItemInput[] | null {
       itemName.length > 255 ||
       quantity === null ||
       quantity <= 0 ||
+      quantity > 999999999 ||
       unitPrice === null ||
       totalPrice === null
     ) {
@@ -247,6 +247,30 @@ function validateItems(value: unknown): ReceiptItemInput[] | null {
   }
 
   return result;
+}
+
+async function validateCategory(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  categoryId: string | null,
+  userId: string
+): Promise<boolean> {
+  if (!categoryId) return true;
+
+  const { data, error } = await supabase
+    .from("categories")
+    .select("id")
+    .eq("id", categoryId)
+    .or(`is_system.eq.true,user_id.eq.${userId}`)
+    .maybeSingle();
+
+  return !error && Boolean(data);
+}
+
+function revalidateReceiptPages() {
+  revalidatePath("/users/scan");
+  revalidatePath("/users/expenses");
+  revalidatePath("/users/history");
+  revalidatePath("/users/dashboard");
 }
 
 export async function extractScannedReceipt(
@@ -274,22 +298,44 @@ export async function extractScannedReceipt(
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
+
+    if (!buffer.length) {
+      throw new Error("The uploaded image is empty.");
+    }
+
+    console.info("[ReceiptScan] Starting Gemini extraction", {
+      fileType: file.type,
+      fileSize: file.size,
+      model: process.env.GEMINI_MODEL || "Not configured",
+    });
+
     const extraction = await extractReceipt(buffer, file.type);
+
+    if (!extraction) {
+      throw new Error("Gemini returned an empty extraction result.");
+    }
+
+    console.info("[ReceiptScan] Extraction completed successfully.");
 
     return {
       success: true,
-      message: "Receipt extracted successfully.",
+      message: "Receipt information extracted successfully.",
       extraction,
     };
   } catch (error) {
-    console.error(
-      "Receipt extraction error:",
-      error instanceof Error ? error.message : error
-    );
+    console.error("[ReceiptScan] Gemini extraction failed:", error);
+
+    const errorMessage =
+      error instanceof Error
+        ? error.message
+        : String(error);
 
     return {
       success: false,
-      message: "Unable to analyze your receipt. Please try again.",
+      message:
+        process.env.NODE_ENV === "development"
+          ? `Gemini extraction failed: ${errorMessage}`
+          : "Unable to analyze your receipt. Please try again.",
       extraction: null,
     };
   }
@@ -325,9 +371,9 @@ export async function saveScannedReceipt(
   }
 
   const rawDetails = parseObject(formData.get("details"));
-  const rawItems = formData.get("items");
+  const rawItemsValue = formData.get("items");
 
-  if (!rawDetails || typeof rawItems !== "string") {
+  if (!rawDetails || typeof rawItemsValue !== "string") {
     return {
       success: false,
       message: "Invalid receipt information.",
@@ -337,7 +383,7 @@ export async function saveScannedReceipt(
   let parsedItems: unknown;
 
   try {
-    parsedItems = JSON.parse(rawItems);
+    parsedItems = JSON.parse(rawItemsValue);
   } catch {
     return {
       success: false,
@@ -388,20 +434,17 @@ export async function saveScannedReceipt(
     extractionMetadata = parsedMetadata;
   }
 
-  if (details.category_id) {
-    const { data: category, error } = await supabase
-      .from("categories")
-      .select("id")
-      .eq("id", details.category_id)
-      .or(`is_system.eq.true,user_id.eq.${user.id}`)
-      .maybeSingle();
+  const validCategory = await validateCategory(
+    supabase,
+    details.category_id,
+    user.id
+  );
 
-    if (error || !category) {
-      return {
-        success: false,
-        message: "The selected category is invalid.",
-      };
-    }
+  if (!validCategory) {
+    return {
+      success: false,
+      message: "The selected category is invalid.",
+    };
   }
 
   const extension =
@@ -421,7 +464,7 @@ export async function saveScannedReceipt(
     });
 
   if (uploadError) {
-    console.error("Receipt upload error:", uploadError.message);
+    console.error("[ReceiptScan] Image upload failed:", uploadError);
 
     return {
       success: false,
@@ -435,18 +478,7 @@ export async function saveScannedReceipt(
     .from("receipts")
     .insert({
       user_id: user.id,
-      merchant_name: details.merchant_name,
-      merchant_address: details.merchant_address,
-      receipt_number: details.receipt_number,
-      receipt_date: details.receipt_date,
-      category_id: details.category_id,
-      currency_code: details.currency_code,
-      subtotal: details.subtotal,
-      tax_amount: details.tax_amount,
-      discount_amount: details.discount_amount,
-      total_amount: details.total_amount,
-      payment_method: details.payment_method,
-      notes: details.notes,
+      ...details,
       image_path: imagePath,
       source,
       extraction_status: hasExtraction ? "completed" : "manual",
@@ -459,7 +491,7 @@ export async function saveScannedReceipt(
   if (receiptError || !receipt) {
     await supabase.storage.from(BUCKET).remove([imagePath]);
 
-    console.error("Receipt database error:", receiptError?.message);
+    console.error("[ReceiptScan] Receipt database error:", receiptError);
 
     return {
       success: false,
@@ -486,7 +518,7 @@ export async function saveScannedReceipt(
 
       await supabase.storage.from(BUCKET).remove([imagePath]);
 
-      console.error("Receipt items database error:", itemsError.message);
+      console.error("[ReceiptScan] Receipt items database error:", itemsError);
 
       return {
         success: false,
@@ -495,10 +527,7 @@ export async function saveScannedReceipt(
     }
   }
 
-  revalidatePath("/users/scan");
-  revalidatePath("/users/expenses");
-  revalidatePath("/users/history");
-  revalidatePath("/users/dashboard");
+  revalidateReceiptPages();
 
   return {
     success: true,
