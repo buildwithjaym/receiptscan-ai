@@ -121,13 +121,12 @@ export default function ScanReview({
         onChange={onDetailsChange}
       />
 
-      {/* Receipt items */}
-      <ScanReceiptItems
-        items={items}
-        onChange={onItemsChange}
-        currencyCode={details.currency_code}
-        disabled={saving}
-      />
+     <ScanReceiptItems
+  items={items}
+  onItemsChange={onItemsChange}
+  currencyCode={details.currency_code}
+  disabled={saving}
+/>
 
       {/* Validation */}
       {!valid && (
