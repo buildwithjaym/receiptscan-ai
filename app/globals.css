@@ -41,6 +41,9 @@
   --background: #ffffff;
   --foreground: #111111;
 
+   --font-geist-sans: Arial, Helvetica, sans-serif;
+  --font-geist-mono: "Cascadia Code", "Courier New", monospace;
+
   --card: #ffffff;
   --card-foreground: #111111;
 
@@ -121,6 +124,12 @@
   --sidebar-ring: #a3a3a3;
 }
 
+code,
+pre,
+kbd,
+samp {
+  font-family: var(--font-geist-mono);
+}
 * {
   box-sizing: border-box;
   border-color: var(--border);
@@ -136,7 +145,7 @@ body {
   margin: 0;
   background: #ffffff;
   color: #111111;
-  font-family: var(--font-geist-sans), Arial, sans-serif;
+  font-family: var(--font-geist-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -889,5 +898,35 @@ img {
   .nav-label {
     animation: none !important;
     transition: none !important;
+  }
+}
+@keyframes scan-progress {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin,
+  .animate-\[scan-progress_1\.5s_ease-in-out_infinite\] {
+    animation: none !important;
+  }
+}
+
+@keyframes scan {
+  0% {
+    top: 0%;
+    opacity: 0.3;
+  }
+  50% {
+    top: 100%;
+    opacity: 1;
+  }
+  100% {
+    top: 0%;
+    opacity: 0.3;
   }
 }
