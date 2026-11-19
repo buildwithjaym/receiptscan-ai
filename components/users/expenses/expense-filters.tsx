@@ -1,4 +1,3 @@
-
 "use client";
 
 import type { ExpenseFilters } from "./types";
@@ -25,17 +24,24 @@ export default function ExpenseFiltersPanel({
   }
 
   const fieldClass =
-    "h-11 w-full rounded-xl border border-neutral-200 bg-white px-3 text-xs text-neutral-800 outline-none focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/5";
+    "min-h-11 w-full rounded-xl border border-neutral-200 bg-white px-3 text-sm text-neutral-800 outline-none transition focus:border-neutral-950 focus:ring-2 focus:ring-neutral-950/5";
 
   return (
-    <section className="grid grid-cols-1 gap-4 rounded-2xl border border-neutral-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-5">
-      <div>
-        <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+    <section
+      aria-label="Expense filters"
+      className="grid min-w-0 grid-cols-1 gap-3 rounded-2xl border border-neutral-200 bg-white p-4 sm:grid-cols-2 xl:grid-cols-5"
+    >
+      <div className="min-w-0">
+        <label
+          htmlFor="expense-category-filter"
+          className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-neutral-400"
+        >
           Category
         </label>
         <select
+          id="expense-category-filter"
           value={filters.category}
-          onChange={(e) => update("category", e.target.value)}
+          onChange={(event) => update("category", event.target.value)}
           className={fieldClass}
         >
           <option value="all">All categories</option>
@@ -47,13 +53,17 @@ export default function ExpenseFiltersPanel({
         </select>
       </div>
 
-      <div>
-        <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+      <div className="min-w-0">
+        <label
+          htmlFor="expense-verification-filter"
+          className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-neutral-400"
+        >
           Verification
         </label>
         <select
+          id="expense-verification-filter"
           value={filters.verification}
-          onChange={(e) => update("verification", e.target.value)}
+          onChange={(event) => update("verification", event.target.value)}
           className={fieldClass}
         >
           <option value="all">All statuses</option>
@@ -63,39 +73,51 @@ export default function ExpenseFiltersPanel({
         </select>
       </div>
 
-      <div>
-        <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+      <div className="min-w-0">
+        <label
+          htmlFor="expense-start-date"
+          className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-neutral-400"
+        >
           From date
         </label>
         <input
+          id="expense-start-date"
           type="date"
           value={filters.startDate}
-          onChange={(e) => update("startDate", e.target.value)}
+          onChange={(event) => update("startDate", event.target.value)}
           className={fieldClass}
         />
       </div>
 
-      <div>
-        <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+      <div className="min-w-0">
+        <label
+          htmlFor="expense-end-date"
+          className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-neutral-400"
+        >
           To date
         </label>
         <input
+          id="expense-end-date"
           type="date"
           value={filters.endDate}
           min={filters.startDate || undefined}
-          onChange={(e) => update("endDate", e.target.value)}
+          onChange={(event) => update("endDate", event.target.value)}
           className={fieldClass}
         />
       </div>
 
-      <div>
-        <label className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-neutral-400">
+      <div className="min-w-0">
+        <label
+          htmlFor="expense-sort"
+          className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-neutral-400"
+        >
           Sort by
         </label>
         <select
+          id="expense-sort"
           value={filters.sort}
-          onChange={(e) =>
-            update("sort", e.target.value as ExpenseFilters["sort"])
+          onChange={(event) =>
+            update("sort", event.target.value as ExpenseFilters["sort"])
           }
           className={fieldClass}
         >
@@ -106,11 +128,11 @@ export default function ExpenseFiltersPanel({
         </select>
       </div>
 
-      <div className="sm:col-span-2 lg:col-span-5">
+      <div className="sm:col-span-2 xl:col-span-5">
         <button
           type="button"
           onClick={onReset}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-500 transition hover:text-neutral-950"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold text-neutral-500 transition hover:bg-neutral-50 hover:text-neutral-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-950 sm:w-auto"
         >
           <RotateCcw size={14} />
           Reset all filters
