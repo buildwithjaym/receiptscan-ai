@@ -1,21 +1,33 @@
+
 "use client";
 
-import { useMemo, useState, useCallback } from "react";
-import { useRouter } from "next/navigation";
 import {
-  Plus,
-  ReceiptText,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
   CalendarDays,
-  Search,
+  ReceiptText,
+  TrendingUp,
+  RefreshCw,
 } from "lucide-react";
-
 import { toast } from "sonner";
+
+import { getExpensesForMonth } from "@/app/users/expenses/actions";
 
 import ExpenseDialog from "./expense-dialog";
 import ExpenseDetailsDialog from "./expense-details-dialog";
 import DeleteExpenseDialog from "./delete-expense-dialog";
+import ExpensesCalendar from "./expenses-calendar";
+import ExpensesHeader from "./expenses-header";
+import ExpensesToolbar from "./expenses-toolbar";
+import ExpenseFiltersPanel from "./expense-filters";
+import ExpensesList from "./expenses-list";
 
-import type { Expense } from "./types";
+import type { Expense, ExpenseFilters } from "./types";
 
 type Category = {
   id: string;
@@ -27,237 +39,580 @@ type Category = {
 type Props = {
   initialExpenses: Expense[];
   categories: Category[];
+  initialMonth: string;
 };
+
+type MonthCacheEntry = {
+  expenses: Expense[];
+  cachedAt: number;
+};
+
+const CACHE_TTL = 60_000;
+
+const defaultFilters: ExpenseFilters = {
+  search: "",
+  category: "all",
+  verification: "all",
+  startDate: "",
+  endDate: "",
+  sort: "newest",
+};
+
+function getActiveDays(expenses: Expense[]) {
+  return new Set(
+    expenses
+      .map((expense) => expense.receipt_date)
+      .filter((date): date is string => Boolean(date))
+  ).size;
+}
+
+function getCurrencyTotals(expenses: Expense[]) {
+  const totals = new Map<string, number>();
+
+  for (const expense of expenses) {
+    const currency = expense.currency_code?.trim() || "PHP";
+
+    totals.set(
+      currency,
+      (totals.get(currency) ?? 0) +
+        Number(expense.total_amount || 0)
+    );
+  }
+
+  return Array.from(totals.entries());
+}
+
+function formatMonthLabel(monthKey: string) {
+  const [year, month] = monthKey.split("-").map(Number);
+
+  return new Date(year, month - 1, 1).toLocaleDateString(
+    "en-PH",
+    {
+      month: "long",
+      year: "numeric",
+    }
+  );
+}
+
+function formatMoney(amount: number, currency: string) {
+  try {
+    return new Intl.NumberFormat("en-PH", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${currency} ${amount.toFixed(2)}`;
+  }
+}
+
+function shiftMonth(monthKey: string, offset: number) {
+  const [year, month] = monthKey.split("-").map(Number);
+  const date = new Date(year, month - 1 + offset, 1);
+
+  return `${date.getFullYear()}-${String(
+    date.getMonth() + 1
+  ).padStart(2, "0")}`;
+}
 
 export default function ExpensesClient({
   initialExpenses,
   categories,
+  initialMonth,
 }: Props) {
-  const router = useRouter();
-
   const [expenses, setExpenses] = useState(initialExpenses);
-  const [search, setSearch] = useState("");
+  const [activeMonth, setActiveMonth] = useState(initialMonth);
+  const [monthLoading, setMonthLoading] = useState(false);
+  const [monthError, setMonthError] = useState<string | null>(null);
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [selectedExpense, setSelectedExpense] =
-    useState<Expense | null>(null);
+  const cacheRef = useRef<Map<string, MonthCacheEntry>>(
+    new Map()
+  );
+
+  const inFlightRef = useRef(
+    new Map<string, Promise<Expense[] | null>>()
+  );
+
+  const requestIdsRef = useRef(new Map<string, number>());
+
+  const activeMonthRef = useRef(initialMonth);
+
+  if (!cacheRef.current.has(initialMonth)) {
+    cacheRef.current.set(initialMonth, {
+      expenses: initialExpenses,
+      cachedAt: Number.POSITIVE_INFINITY,
+    });
+  }
+
+  const [filters, setFilters] =
+    useState<ExpenseFilters>(defaultFilters);
+
+  const [showFilters, setShowFilters] = useState(false);
+
+  const [expenseDialogOpen, setExpenseDialogOpen] =
+    useState(false);
 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
-  const [selectedDate, setSelectedDate] = useState("");
+  const [selectedExpense, setSelectedExpense] =
+    useState<Expense | null>(null);
+
+  
+const fetchMonth = useCallback(
+  async (
+    month: string,
+    silent = false,
+    force = false
+  ): Promise<Expense[] | null> => {
+    const existingRequest = inFlightRef.current.get(month);
+
+    if (existingRequest && !force) {
+      return existingRequest;
+    }
+
+    const requestId =
+      (requestIdsRef.current.get(month) ?? 0) + 1;
+
+    requestIdsRef.current.set(month, requestId);
+
+    // Defer execution so the promise is registered
+    // before the async operation starts.
+    const request: Promise<Expense[] | null> = Promise.resolve().then(
+      async () => {
+        try {
+          const result = await getExpensesForMonth(month);
+
+          // Ignore outdated requests.
+          if (requestIdsRef.current.get(month) !== requestId) {
+            return null;
+          }
+
+          if (!result.success) {
+            throw new Error(
+              result.message || "Unable to load expenses."
+            );
+          }
+
+          const nextExpenses = result.expenses;
+
+          cacheRef.current.set(month, {
+            expenses: nextExpenses,
+            cachedAt: Date.now(),
+          });
+
+          if (activeMonthRef.current === month) {
+            setExpenses(nextExpenses);
+            setMonthLoading(false);
+            setMonthError(null);
+          }
+
+          return nextExpenses;
+        } catch (error) {
+          if (
+            requestIdsRef.current.get(month) === requestId &&
+            activeMonthRef.current === month
+          ) {
+            const message =
+              error instanceof Error
+                ? error.message
+                : "Unable to load expenses.";
+
+            setMonthLoading(false);
+            setMonthError(message);
+
+            if (!silent) {
+              toast.error(message);
+            }
+          }
+
+          return null;
+        } finally {
+          // Only remove the currently active request.
+          if (
+            requestIdsRef.current.get(month) === requestId
+          ) {
+            inFlightRef.current.delete(month);
+          }
+        }
+      }
+    );
+
+    inFlightRef.current.set(month, request);
+
+    return request;
+  },
+  []
+);
+
+ 
+
+  const prefetchAdjacentMonths = useCallback(
+    (month: string) => {
+      const adjacentMonths = [
+        shiftMonth(month, -1),
+        shiftMonth(month, 1),
+      ];
+
+      for (const adjacentMonth of adjacentMonths) {
+        const cached = cacheRef.current.get(adjacentMonth);
+
+        const isFresh =
+          cached &&
+          Date.now() - cached.cachedAt < CACHE_TTL;
+
+        if (!isFresh) {
+          void fetchMonth(adjacentMonth, true);
+        }
+      }
+    },
+    [fetchMonth]
+  );
+
+  const loadMonth = useCallback(
+    async (month: string, force = false) => {
+      activeMonthRef.current = month;
+
+      setActiveMonth(month);
+      setMonthError(null);
+
+      const cached = force
+        ? undefined
+        : cacheRef.current.get(month);
+
+      if (cached) {
+        setExpenses(cached.expenses);
+        setMonthLoading(false);
+
+        const isFresh =
+          Date.now() - cached.cachedAt < CACHE_TTL;
+
+        if (!isFresh) {
+          void fetchMonth(month, true, true);
+        }
+
+        prefetchAdjacentMonths(month);
+
+        return;
+      }
+
+      setExpenses([]);
+      setMonthLoading(true);
+
+      await fetchMonth(month, false, force);
+
+      prefetchAdjacentMonths(month);
+    },
+    [fetchMonth, prefetchAdjacentMonths]
+  );
+
+  useEffect(() => {
+    prefetchAdjacentMonths(initialMonth);
+  }, [initialMonth, prefetchAdjacentMonths]);
+
+  const handleMonthChange = useCallback(
+    (month: string) => {
+      if (month === activeMonthRef.current) return;
+
+      void loadMonth(month);
+    },
+    [loadMonth]
+  );
 
   const refreshData = useCallback(() => {
-    router.refresh();
-  }, [router]);
+    cacheRef.current.clear();
+
+    void loadMonth(activeMonthRef.current, true);
+  }, [loadMonth]);
 
   const filteredExpenses = useMemo(() => {
-    return expenses.filter((expense) => {
-      const matchesSearch =
-        (expense.merchant_name ?? "")
-          .toLowerCase()
-          .includes(search.toLowerCase());
+    const query = filters.search.trim().toLowerCase();
 
-      const matchesDate =
-        !selectedDate || expense.receipt_date === selectedDate;
-
-      return matchesSearch && matchesDate;
-    });
-  }, [expenses, search, selectedDate]);
-
-  const totalExpenses = useMemo(() => {
     return expenses
-      .filter((expense) => expense.currency_code.trim() === "PHP")
-      .reduce(
-        (sum, expense) => sum + Number(expense.total_amount),
-        0
-      );
-  }, [expenses]);
+      .filter((expense) => {
+        const matchesSearch =
+          !query ||
+          [
+            expense.merchant_name,
+            expense.receipt_number,
+            expense.category_name,
+            expense.notes,
+          ]
+            .filter(Boolean)
+            .some((value) =>
+              String(value).toLowerCase().includes(query)
+            );
 
-  const handleEdit = (expense: Expense) => {
+        const matchesCategory =
+          filters.category === "all" ||
+          expense.category_id === filters.category;
+
+        const matchesVerification =
+          filters.verification === "all" ||
+          (expense.verification_status || "unverified") ===
+            filters.verification;
+
+        const matchesStart =
+          !filters.startDate ||
+          Boolean(
+            expense.receipt_date &&
+              expense.receipt_date >= filters.startDate
+          );
+
+        const matchesEnd =
+          !filters.endDate ||
+          Boolean(
+            expense.receipt_date &&
+              expense.receipt_date <= filters.endDate
+          );
+
+        return (
+          matchesSearch &&
+          matchesCategory &&
+          matchesVerification &&
+          matchesStart &&
+          matchesEnd
+        );
+      })
+      .sort((a, b) => {
+        if (filters.sort === "highest") {
+          return (
+            Number(b.total_amount) -
+            Number(a.total_amount)
+          );
+        }
+
+        if (filters.sort === "lowest") {
+          return (
+            Number(a.total_amount) -
+            Number(b.total_amount)
+          );
+        }
+
+        const dateA = a.receipt_date || "";
+        const dateB = b.receipt_date || "";
+
+        return filters.sort === "oldest"
+          ? dateA.localeCompare(dateB)
+          : dateB.localeCompare(dateA);
+      });
+  }, [expenses, filters]);
+
+  const monthlyTotals = useMemo(
+    () => getCurrencyTotals(expenses),
+    [expenses]
+  );
+
+  const activeDays = useMemo(
+    () => getActiveDays(expenses),
+    [expenses]
+  );
+
+  function handleAddExpense() {
+    setSelectedExpense(null);
+    setExpenseDialogOpen(true);
+  }
+
+  function handleViewExpense(expense: Expense) {
+    setSelectedExpense(expense);
+    setDetailsOpen(true);
+  }
+
+  function handleEditExpense(expense: Expense) {
     setDetailsOpen(false);
     setSelectedExpense(expense);
-    setDialogOpen(true);
-  };
+    setExpenseDialogOpen(true);
+  }
 
-  const handleDelete = (expense: Expense) => {
+  function handleDeleteExpense(expense: Expense) {
     setDetailsOpen(false);
     setSelectedExpense(expense);
     setDeleteOpen(true);
-  };
+  }
 
-  const handleCreate = () => {
-    setSelectedExpense(null);
-    setDialogOpen(true);
-  };
-
-  const formatCurrency = (amount: number) =>
-    new Intl.NumberFormat("en-PH", {
-      style: "currency",
-      currency: "PHP",
-    }).format(amount);
+  function resetFilters() {
+    setFilters(defaultFilters);
+  }
 
   return (
-    <div className="space-y-7 pb-8 animate-in fade-in duration-500">
+    <main
+      aria-busy={monthLoading}
+      className="min-w-0 space-y-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:space-y-7"
+    >
+      <ExpensesHeader onAddExpense={handleAddExpense} />
 
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-neutral-400">
-            Financial management
-          </p>
-
-          <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-950 sm:text-3xl">
-            Expenses
-          </h1>
-
-          <p className="mt-1 text-sm text-neutral-500">
-            Track, organize, and manage your purchases.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleCreate}
-          className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-neutral-950 px-5 text-xs font-bold text-white shadow-sm transition hover:bg-neutral-800 active:scale-[0.98]"
-        >
-          <Plus size={17} />
-          Add expense
-        </button>
-      </header>
-
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <article className="rounded-2xl border border-neutral-200 bg-white p-5 transition hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-neutral-500">
-              Total expenses recorded
+      <section
+        aria-label="Monthly expense summary"
+        className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-3"
+      >
+        <article className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 transition hover:shadow-sm sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-medium text-neutral-500 sm:text-xs">
+              Monthly transactions
             </p>
-            <ReceiptText size={19} className="text-neutral-400" />
+
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700">
+              <ReceiptText size={16} />
+            </span>
           </div>
 
-          <p className="mt-4 text-2xl font-bold tracking-tight text-neutral-950">
-            {formatCurrency(totalExpenses)}
-          </p>
-
-          <p className="mt-2 text-[11px] text-neutral-400">
-            PHP transactions
-          </p>
-        </article>
-
-        <article className="rounded-2xl border border-neutral-200 bg-white p-5 transition hover:shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-medium text-neutral-500">
-              Total transactions
-            </p>
-            <CalendarDays size={19} className="text-neutral-400" />
-          </div>
-
-          <p className="mt-4 text-2xl font-bold tracking-tight text-neutral-950">
+          <p className="mt-4 text-2xl font-bold tracking-tight tabular-nums text-neutral-950 sm:text-3xl">
             {expenses.length.toLocaleString("en-PH")}
           </p>
 
-          <p className="mt-2 text-[11px] text-neutral-400">
-            Saved expense records
+          <p className="mt-1 text-[10px] leading-4 text-neutral-400 sm:text-xs">
+            Receipts recorded this month
+          </p>
+        </article>
+
+        <article className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 transition hover:shadow-sm sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-medium text-neutral-500 sm:text-xs">
+              Active spending days
+            </p>
+
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700">
+              <CalendarDays size={16} />
+            </span>
+          </div>
+
+          <p className="mt-4 text-2xl font-bold tracking-tight tabular-nums text-neutral-950 sm:text-3xl">
+            {activeDays.toLocaleString("en-PH")}
+          </p>
+
+          <p className="mt-1 text-[10px] leading-4 text-neutral-400 sm:text-xs">
+            Days with recorded purchases
+          </p>
+        </article>
+
+        <article className="col-span-2 min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 transition hover:shadow-sm sm:col-span-2 sm:p-5 xl:col-span-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-medium text-neutral-500 sm:text-xs">
+              Monthly spending
+            </p>
+
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700">
+              <TrendingUp size={16} />
+            </span>
+          </div>
+
+          <div className="mt-3 space-y-1">
+            {monthlyTotals.length > 0 ? (
+              monthlyTotals.map(([currency, amount]) => (
+                <p
+                  key={currency}
+                  className="break-words text-xl font-bold tracking-tight tabular-nums text-neutral-950 sm:text-2xl"
+                >
+                  {formatMoney(amount, currency)}
+                </p>
+              ))
+            ) : (
+              <p className="text-2xl font-bold tracking-tight text-neutral-950">
+                {formatMoney(0, "PHP")}
+              </p>
+            )}
+          </div>
+
+          <p className="mt-1 text-[10px] leading-4 text-neutral-400 sm:text-xs">
+            Total recorded spending for{" "}
+            {formatMonthLabel(activeMonth)}
           </p>
         </article>
       </section>
 
-      <section className="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {monthError && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="text-xs text-red-700">
+            {monthError}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => void loadMonth(activeMonth, true)}
+            disabled={monthLoading}
+            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-4 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+          >
+            <RefreshCw
+              size={14}
+              className={monthLoading ? "animate-spin" : ""}
+            />
+            Retry
+          </button>
+        </div>
+      )}
+
+      <ExpensesCalendar
+        expenses={expenses}
+        initialMonth={initialMonth}
+        isLoading={monthLoading}
+        onMonthChange={handleMonthChange}
+        onSelectExpense={handleViewExpense}
+      />
+
+      <section className="min-w-0 space-y-4">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h2 className="text-sm font-bold text-neutral-950">
-              All expenses
+            <h2 className="text-sm font-bold text-neutral-950 sm:text-base">
+              Expense transactions
             </h2>
+
             <p className="mt-1 text-xs text-neutral-500">
-              Your recorded transactions.
+              Search, filter, and review receipts for the selected month.
             </p>
           </div>
 
-          <div className="relative w-full sm:max-w-[280px]">
-            <Search
-              size={16}
-              className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"
-            />
-
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search merchant..."
-              className="h-10 w-full rounded-xl border border-neutral-200 bg-white pl-9 pr-3 text-xs outline-none transition focus:border-neutral-950"
-            />
-          </div>
+          <span className="text-[10px] text-neutral-400">
+            {formatMonthLabel(activeMonth)}
+          </span>
         </div>
 
-        <div className="mt-5 space-y-2">
-          {filteredExpenses.length > 0 ? (
-            filteredExpenses.map((expense) => (
-              <button
-                key={expense.id}
-                type="button"
-                onClick={() => {
-                  setSelectedExpense(expense);
-                  setDetailsOpen(true);
-                }}
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-transparent p-3 text-left transition hover:border-neutral-200 hover:bg-neutral-50"
-              >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700">
-                    <ReceiptText size={18} />
-                  </span>
+        <ExpensesToolbar
+          search={filters.search}
+          onSearchChange={(value) =>
+            setFilters((current) => ({
+              ...current,
+              search: value,
+            }))
+          }
+          onToggleFilters={() =>
+            setShowFilters((value) => !value)
+          }
+          showFilters={showFilters}
+          onClear={() =>
+            setFilters((current) => ({
+              ...current,
+              search: "",
+            }))
+          }
+        />
 
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-neutral-900">
-                      {expense.merchant_name || "Unknown merchant"}
-                    </p>
+        {showFilters && (
+          <ExpenseFiltersPanel
+            filters={filters}
+            categories={categories}
+            onChange={setFilters}
+            onReset={resetFilters}
+          />
+        )}
 
-                    <p className="mt-1 text-[10px] text-neutral-400">
-                      {expense.receipt_date || "No date"} ·{" "}
-                      {expense.category_name || "Uncategorized"}
-                    </p>
-                  </div>
-                </div>
+        <ExpensesList
+          expenses={filteredExpenses}
+          onView={handleViewExpense}
+          onDelete={handleDeleteExpense}
+        />
 
-                <span className="shrink-0 text-xs font-bold text-neutral-950">
-                  {expense.currency_code.trim()}{" "}
-                  {Number(expense.total_amount).toLocaleString("en-PH", {
-                    minimumFractionDigits: 2,
-                  })}
-                </span>
-              </button>
-            ))
-          ) : (
-            <div className="flex flex-col items-center justify-center py-14 text-center">
-              <span className="flex size-14 items-center justify-center rounded-2xl bg-neutral-100">
-                <ReceiptText size={23} className="text-neutral-400" />
-              </span>
-
-              <h3 className="mt-4 text-sm font-bold text-neutral-900">
-                No expenses found
-              </h3>
-
-              <p className="mt-1 max-w-[260px] text-xs leading-5 text-neutral-500">
-                {search
-                  ? "Try another merchant name."
-                  : "Start recording your purchases to see them here."}
-              </p>
-
-              {!search && (
-                <button
-                  type="button"
-                  onClick={handleCreate}
-                  className="mt-4 text-xs font-bold text-neutral-950 underline underline-offset-4"
-                >
-                  Add your first expense
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+        <p className="text-center text-[10px] text-neutral-400">
+          Showing {filteredExpenses.length} of{" "}
+          {expenses.length} receipts
+        </p>
       </section>
 
       <ExpenseDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
+        open={expenseDialogOpen}
+        onOpenChange={setExpenseDialogOpen}
         expense={selectedExpense}
         categories={categories}
         onSuccess={refreshData}
@@ -267,8 +622,8 @@ export default function ExpensesClient({
         open={detailsOpen}
         expense={selectedExpense}
         onClose={() => setDetailsOpen(false)}
-        onEdit={handleEdit}
-        onDelete={handleDelete}
+        onEdit={handleEditExpense}
+        onDelete={handleDeleteExpense}
       />
 
       <DeleteExpenseDialog
@@ -277,7 +632,6 @@ export default function ExpensesClient({
         onClose={() => setDeleteOpen(false)}
         onSuccess={refreshData}
       />
-
-    </div>
+    </main>
   );
 }
