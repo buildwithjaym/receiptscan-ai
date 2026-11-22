@@ -55,12 +55,17 @@ export default function AuthForm({ mode }: AuthFormProps) {
       data.get("confirmPassword") || ""
     );
 
+    if (!email) {
+      toast.error("Email address is required.");
+      return;
+    }
+
     if (isRegister && !fullName) {
       toast.error("Full name is required.");
       return;
     }
 
-    if (isRegister && fullName.length > 100) {
+    if (fullName.length > 100) {
       toast.error("Full name cannot exceed 100 characters.");
       return;
     }
@@ -172,41 +177,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
     }
   }
 
-  async function handleGoogle() {
-    if (loading) return;
-
-    setLoading(true);
-
-    const toastId = toast.loading("Connecting to Google...");
-
-    try {
-      const supabase = createClient();
-
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: getCallbackUrl(),
-        },
-      });
-
-      if (error) {
-        toast.error("Google authentication failed.", {
-          id: toastId,
-          description: error.message,
-        });
-      }
-    } catch (error) {
-      console.error("Google authentication error:", error);
-
-      toast.error("Unable to connect to Google.", {
-        id: toastId,
-        description: "Please try again.",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }
-
   return (
     <main
       className={`relative isolate flex justify-center bg-white px-4 ${
@@ -236,57 +206,35 @@ export default function AuthForm({ mode }: AuthFormProps) {
         }`}
       >
         <section
-          className="rounded-2xl border border-neutral-200/80 bg-white/90 p-5 shadow-[0_15px_55px_rgba(0,0,0,0.055)] backdrop-blur-2xl sm:p-9"
+          className="rounded-2xl border border-neutral-200/80 bg-white/95 p-5 shadow-[0_15px_55px_rgba(0,0,0,0.055)] backdrop-blur-2xl transition-shadow duration-500 hover:shadow-[0_20px_65px_rgba(0,0,0,0.085)] sm:p-9"
           aria-busy={loading}
         >
-          <div className="mb-5 text-center sm:mb-7">
-            <div className="mx-auto mb-3 flex size-10 items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 text-neutral-900 shadow-sm sm:mb-5 sm:size-12 sm:rounded-2xl">
-              <LockKeyhole size={20} strokeWidth={1.8} />
+          <div className="mb-6 text-center sm:mb-8">
+            <div className="mx-auto mb-4 flex size-11 items-center justify-center rounded-xl border border-neutral-200 bg-neutral-50 text-neutral-900 shadow-sm transition-all duration-300 hover:scale-105 hover:bg-neutral-950 hover:text-white sm:size-12 sm:rounded-2xl">
+              <LockKeyhole size={21} strokeWidth={1.8} />
             </div>
 
             <h1 className="text-2xl font-bold tracking-tight text-neutral-950 sm:text-[28px]">
               {isRegister ? "Create your account" : "Welcome back"}
             </h1>
 
-            <p className="mt-1.5 text-xs leading-5 text-neutral-500 sm:mt-2 sm:text-sm sm:leading-6">
+            <p className="mt-2 text-xs leading-5 text-neutral-500 sm:text-sm sm:leading-6">
               {isRegister
                 ? "Start organizing your receipts and expenses."
                 : "Log in to your account to continue."}
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={handleGoogle}
-            disabled={loading}
-            className="flex min-h-11 w-full items-center justify-center gap-3 rounded-xl border border-neutral-200 bg-white px-4 text-sm font-semibold text-neutral-800 transition-all duration-200 hover:border-neutral-400 hover:bg-neutral-50 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-12"
-          >
-            <svg viewBox="0 0 24 24" className="size-[18px]" aria-hidden="true">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.05 5.05 0 0 1-2.2 3.31v2.77h3.57c2.09-1.93 3.27-4.77 3.27-8.09Z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.99 7.28-2.66l-3.57-2.77c-.99.66-2.25 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.15v2.84A11 11 0 0 0 12 23Z"/>
-              <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.15a11 11 0 0 0 0 9.88l3.69-2.84Z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.01 14.97 1 12 1a11 11 0 0 0-9.85 6.06l3.69 2.84C6.71 7.31 9.14 5.38 12 5.38Z"/>
-            </svg>
-            Continue with Google
-          </button>
-
-          <div className="my-4 flex items-center gap-4 sm:my-6">
-            <div className="h-px flex-1 bg-neutral-200" />
-            <span className="text-[10px] font-medium uppercase tracking-wider text-neutral-400">
-              Or continue with email
-            </span>
-            <div className="h-px flex-1 bg-neutral-200" />
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
             {isRegister && (
-              <div className="space-y-1.5 sm:space-y-2">
+              <div className="space-y-2">
                 <label htmlFor="fullName" className="text-xs font-semibold text-neutral-800">
                   Full name
                 </label>
 
-                <div className="flex min-h-11 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5 transition focus-within:border-neutral-500 focus-within:ring-4 focus-within:ring-neutral-100 sm:min-h-12">
+                <div className="flex min-h-12 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5 transition-all duration-200 focus-within:border-neutral-500 focus-within:ring-4 focus-within:ring-neutral-100">
                   <UserRound size={17} className="shrink-0 text-neutral-400" />
+
                   <input
                     id="fullName"
                     name="fullName"
@@ -302,13 +250,14 @@ export default function AuthForm({ mode }: AuthFormProps) {
               </div>
             )}
 
-            <div className="space-y-1.5 sm:space-y-2">
+            <div className="space-y-2">
               <label htmlFor="email" className="text-xs font-semibold text-neutral-800">
                 Email address
               </label>
 
-              <div className="flex min-h-11 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5 transition focus-within:border-neutral-500 focus-within:ring-4 focus-within:ring-neutral-100 sm:min-h-12">
+              <div className="flex min-h-12 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5 transition-all duration-200 focus-within:border-neutral-500 focus-within:ring-4 focus-within:ring-neutral-100">
                 <Mail size={17} className="shrink-0 text-neutral-400" />
+
                 <input
                   id="email"
                   name="email"
@@ -322,7 +271,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
               </div>
             </div>
 
-            <div className="space-y-1.5 sm:space-y-2">
+            <div className="space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <label htmlFor="password" className="text-xs font-semibold text-neutral-800">
                   Password
@@ -331,15 +280,16 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 {!isRegister && (
                   <Link
                     href="/auth/forgot-password"
-                    className="text-[11px] font-medium text-neutral-500 hover:text-black sm:text-xs"
+                    className="text-[11px] font-medium text-neutral-500 transition-colors hover:text-black sm:text-xs"
                   >
                     Forgot password?
                   </Link>
                 )}
               </div>
 
-              <div className="flex min-h-11 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5 transition focus-within:border-neutral-500 focus-within:ring-4 focus-within:ring-neutral-100 sm:min-h-12">
+              <div className="flex min-h-12 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5 transition-all duration-200 focus-within:border-neutral-500 focus-within:ring-4 focus-within:ring-neutral-100">
                 <LockKeyhole size={17} className="shrink-0 text-neutral-400" />
+
                 <input
                   id="password"
                   name="password"
@@ -358,7 +308,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                   aria-label={showPassword ? "Hide password" : "Show password"}
                   aria-pressed={showPassword}
                   disabled={loading}
-                  className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900"
+                  className="flex size-9 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -366,13 +316,14 @@ export default function AuthForm({ mode }: AuthFormProps) {
             </div>
 
             {isRegister && (
-              <div className="space-y-1.5 sm:space-y-2">
+              <div className="space-y-2">
                 <label htmlFor="confirmPassword" className="text-xs font-semibold text-neutral-800">
                   Confirm password
                 </label>
 
-                <div className="flex min-h-11 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5 transition focus-within:border-neutral-500 focus-within:ring-4 focus-within:ring-neutral-100 sm:min-h-12">
+                <div className="flex min-h-12 items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5 transition-all duration-200 focus-within:border-neutral-500 focus-within:ring-4 focus-within:ring-neutral-100">
                   <LockKeyhole size={17} className="shrink-0 text-neutral-400" />
+
                   <input
                     id="confirmPassword"
                     name="confirmPassword"
@@ -391,7 +342,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                     aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
                     aria-pressed={showConfirmPassword}
                     disabled={loading}
-                    className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-900"
+                    className="flex size-9 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
                   >
                     {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
@@ -415,7 +366,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
             <button
               type="submit"
               disabled={loading}
-              className="group flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-neutral-950 bg-neutral-950 px-5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(0,0,0,0.10)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-neutral-800 hover:shadow-lg active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-12"
+              className="group flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-neutral-950 bg-neutral-950 px-5 text-sm font-semibold text-white shadow-[0_4px_12px_rgba(0,0,0,0.10)] transition-all duration-300 hover:-translate-y-0.5 hover:bg-neutral-800 hover:shadow-lg active:translate-y-0 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -425,13 +376,16 @@ export default function AuthForm({ mode }: AuthFormProps) {
               ) : (
                 <>
                   {isRegister ? "Create account" : "Log in"}
-                  <ArrowRight size={17} className="transition-transform group-hover:translate-x-1" />
+                  <ArrowRight
+                    size={17}
+                    className="transition-transform duration-200 group-hover:translate-x-1"
+                  />
                 </>
               )}
             </button>
           </form>
 
-          <div className="mt-4 text-center text-xs text-neutral-500 sm:mt-7 sm:text-[13px]">
+          <div className="mt-6 text-center text-xs text-neutral-500 sm:mt-7 sm:text-[13px]">
             {isRegister ? (
               <>
                 Already have an account?{" "}
@@ -449,7 +403,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
             )}
           </div>
 
-          <div className="mt-5 hidden items-center justify-center gap-2 border-t border-neutral-100 pt-4 text-[11px] text-neutral-400 sm:flex">
+          <div className="mt-6 hidden items-center justify-center gap-2 border-t border-neutral-100 pt-4 text-[11px] text-neutral-400 sm:flex">
             <ShieldCheck size={15} />
             <span>Your account security matters to us.</span>
           </div>
