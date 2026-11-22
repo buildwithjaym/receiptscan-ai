@@ -9,7 +9,6 @@ import {
   ScanLine,
   ReceiptText,
   History,
-  Wallet,
   UserRound,
   Settings,
   ChevronRight,
@@ -35,21 +34,10 @@ const navigationGroups = [
         href: "/users/scan",
         icon: ScanLine,
       },
-      
       {
         label: "Receipt history",
         href: "/users/history",
         icon: History,
-      },
-    ],
-  },
-  {
-    label: "MANAGEMENT",
-    items: [
-      {
-        label: "Budgets",
-        href: "/users/budget",
-        icon: Wallet,
       },
     ],
   },
@@ -77,11 +65,11 @@ export default function AppSidebar() {
   }
 
   return (
-    <aside className="flex h-full flex-col bg-white">
+    <aside className="flex h-full min-h-0 flex-col bg-white">
       <div className="flex h-[76px] shrink-0 items-center border-b border-neutral-100 px-5">
         <Link
           href="/users/dashboard"
-          className="flex items-center gap-3"
+          className="flex min-w-0 items-center gap-3"
         >
           <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-neutral-200 bg-white p-1.5 shadow-sm">
             <Image
@@ -102,7 +90,7 @@ export default function AppSidebar() {
 
       <nav
         aria-label="Main navigation"
-        className="flex-1 space-y-8 overflow-y-auto px-4 py-7"
+        className="min-h-0 flex-1 space-y-8 overflow-y-auto px-4 py-7"
       >
         {navigationGroups.map((group) => (
           <section key={group.label}>
@@ -120,36 +108,36 @@ export default function AppSidebar() {
                     key={item.href}
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    className={`group flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3 transition-all duration-200 ${
+                    className={`relative flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 pr-10 transition-all duration-200 ${
                       active
                         ? "bg-neutral-950 text-white shadow-sm"
-                        : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950"
+                        : "bg-transparent text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950"
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <Icon
-                        size={18}
-                        strokeWidth={active ? 2.2 : 1.8}
-                        className={`shrink-0 ${
-                          active
-                            ? "text-white"
-                            : "text-neutral-500 group-hover:text-neutral-950"
-                        }`}
-                      />
+                    <Icon
+                      size={18}
+                      strokeWidth={active ? 2.2 : 1.8}
+                      className={`shrink-0 ${
+                        active
+                          ? "!text-white"
+                          : "text-neutral-500 group-hover:text-neutral-950"
+                      }`}
+                    />
 
-                      <span
-                        className={`truncate text-xs font-semibold ${
-                          active ? "text-white" : "text-neutral-700"
-                        }`}
-                      >
-                        {item.label}
-                      </span>
+                    <span
+                      className={`block min-w-0 flex-1 whitespace-nowrap text-xs font-semibold leading-5 ${
+                        active
+                          ? "!text-white opacity-100"
+                          : "text-neutral-700"
+                      }`}
+                    >
+                      {item.label}
                     </span>
 
                     {active && (
                       <ChevronRight
                         size={15}
-                        className="shrink-0 text-white/70"
+                        className="absolute right-3 shrink-0 text-white/80"
                       />
                     )}
                   </Link>
@@ -183,8 +171,8 @@ export default function AppSidebar() {
           href="/users/profile"
           className="mt-3 flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium text-neutral-500 transition hover:bg-neutral-100 hover:text-neutral-950"
         >
-          <Settings size={16} />
-          Account settings
+          <Settings size={16} className="shrink-0" />
+          <span>Account settings</span>
         </Link>
       </div>
     </aside>
