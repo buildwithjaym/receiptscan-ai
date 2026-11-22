@@ -8,15 +8,17 @@ import {
   useRef,
   useState,
 } from "react";
+
 import {
   CalendarDays,
   ReceiptText,
   TrendingUp,
   RefreshCw,
 } from "lucide-react";
+
 import { toast } from "sonner";
 
-import { getExpensesForMonth } from "@/app/users/expenses/actions";
+import { getAllExpenses } from "@/app/users/expenses/actions";
 
 import ExpenseDialog from "./expense-dialog";
 import ExpenseDetailsDialog from "./expense-details-dialog";
@@ -42,13 +44,6 @@ type Props = {
   initialMonth: string;
 };
 
-type MonthCacheEntry = {
-  expenses: Expense[];
-  cachedAt: number;
-};
-
-const CACHE_TTL = 60_000;
-
 const defaultFilters: ExpenseFilters = {
   search: "",
   category: "all",
@@ -58,19 +53,67 @@ const defaultFilters: ExpenseFilters = {
   sort: "newest",
 };
 
+// Get the effective transaction date.
+// Use receipt_date when available.
+// Fall back to created_at for undated receipts.
+
+function getExpenseDateKey(expense: Expense): string {
+  if (expense.receipt_date) {
+    return expense.receipt_date.slice(0, 10);
+  }
+
+  if (!expense.created_at) {
+    return "";
+  }
+
+  const date = new Date(expense.created_at);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+
+  const year = parts.find(
+    (part) => part.type === "year"
+  )?.value;
+
+  const month = parts.find(
+    (part) => part.type === "month"
+  )?.value;
+
+  const day = parts.find(
+    (part) => part.type === "day"
+  )?.value;
+
+  return year && month && day
+    ? `${year}-${month}-${day}`
+    : "";
+}
+
+// Count unique days with recorded transactions.
+
 function getActiveDays(expenses: Expense[]) {
   return new Set(
     expenses
-      .map((expense) => expense.receipt_date)
-      .filter((date): date is string => Boolean(date))
+      .map(getExpenseDateKey)
+      .filter(Boolean)
   ).size;
 }
+
+// Calculate spending separately for each currency.
 
 function getCurrencyTotals(expenses: Expense[]) {
   const totals = new Map<string, number>();
 
   for (const expense of expenses) {
-    const currency = expense.currency_code?.trim() || "PHP";
+    const currency =
+      expense.currency_code?.trim() || "PHP";
 
     totals.set(
       currency,
@@ -82,17 +125,22 @@ function getCurrencyTotals(expenses: Expense[]) {
   return Array.from(totals.entries());
 }
 
+// Format the calendar month label.
+
 function formatMonthLabel(monthKey: string) {
   const [year, month] = monthKey.split("-").map(Number);
 
-  return new Date(year, month - 1, 1).toLocaleDateString(
-    "en-PH",
-    {
-      month: "long",
-      year: "numeric",
-    }
-  );
+  return new Date(
+    year,
+    month - 1,
+    1
+  ).toLocaleDateString("en-PH", {
+    month: "long",
+    year: "numeric",
+  });
 }
+
+// Format currency amounts.
 
 function formatMoney(amount: number, currency: string) {
   try {
@@ -106,230 +154,144 @@ function formatMoney(amount: number, currency: string) {
   }
 }
 
-function shiftMonth(monthKey: string, offset: number) {
-  const [year, month] = monthKey.split("-").map(Number);
-  const date = new Date(year, month - 1 + offset, 1);
-
-  return `${date.getFullYear()}-${String(
-    date.getMonth() + 1
-  ).padStart(2, "0")}`;
-}
-
 export default function ExpensesClient({
   initialExpenses,
   categories,
   initialMonth,
 }: Props) {
-  const [expenses, setExpenses] = useState(initialExpenses);
-  const [activeMonth, setActiveMonth] = useState(initialMonth);
-  const [monthLoading, setMonthLoading] = useState(false);
-  const [monthError, setMonthError] = useState<string | null>(null);
+  // ALL EXPENSE RECORDS
 
-  const cacheRef = useRef<Map<string, MonthCacheEntry>>(
-    new Map()
+  const [expenses, setExpenses] = useState<Expense[]>(
+    initialExpenses
   );
 
-  const inFlightRef = useRef(
-    new Map<string, Promise<Expense[] | null>>()
-  );
+  // Calendar navigation is independent
+  // of the complete expense collection.
 
-  const requestIdsRef = useRef(new Map<string, number>());
+  const [activeMonth, setActiveMonth] =
+    useState(initialMonth);
 
-  const activeMonthRef = useRef(initialMonth);
+  // Loading and error states.
 
-  if (!cacheRef.current.has(initialMonth)) {
-    cacheRef.current.set(initialMonth, {
-      expenses: initialExpenses,
-      cachedAt: Number.POSITIVE_INFINITY,
-    });
-  }
+  const [isLoading, setIsLoading] = useState(false);
+
+  const [loadError, setLoadError] =
+    useState<string | null>(null);
+
+  // Prevent outdated requests from overwriting newer data.
+
+  const requestIdRef = useRef(0);
+
+  // FILTERS
 
   const [filters, setFilters] =
     useState<ExpenseFilters>(defaultFilters);
 
-  const [showFilters, setShowFilters] = useState(false);
+  const [showFilters, setShowFilters] =
+    useState(false);
+
+  // DIALOG STATES
 
   const [expenseDialogOpen, setExpenseDialogOpen] =
     useState(false);
 
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] =
+    useState(false);
+
+  const [deleteOpen, setDeleteOpen] =
+    useState(false);
 
   const [selectedExpense, setSelectedExpense] =
     useState<Expense | null>(null);
 
-  
-const fetchMonth = useCallback(
-  async (
-    month: string,
-    silent = false,
-    force = false
-  ): Promise<Expense[] | null> => {
-    const existingRequest = inFlightRef.current.get(month);
-
-    if (existingRequest && !force) {
-      return existingRequest;
-    }
-
-    const requestId =
-      (requestIdsRef.current.get(month) ?? 0) + 1;
-
-    requestIdsRef.current.set(month, requestId);
-
-    // Defer execution so the promise is registered
-    // before the async operation starts.
-    const request: Promise<Expense[] | null> = Promise.resolve().then(
-      async () => {
-        try {
-          const result = await getExpensesForMonth(month);
-
-          // Ignore outdated requests.
-          if (requestIdsRef.current.get(month) !== requestId) {
-            return null;
-          }
-
-          if (!result.success) {
-            throw new Error(
-              result.message || "Unable to load expenses."
-            );
-          }
-
-          const nextExpenses = result.expenses;
-
-          cacheRef.current.set(month, {
-            expenses: nextExpenses,
-            cachedAt: Date.now(),
-          });
-
-          if (activeMonthRef.current === month) {
-            setExpenses(nextExpenses);
-            setMonthLoading(false);
-            setMonthError(null);
-          }
-
-          return nextExpenses;
-        } catch (error) {
-          if (
-            requestIdsRef.current.get(month) === requestId &&
-            activeMonthRef.current === month
-          ) {
-            const message =
-              error instanceof Error
-                ? error.message
-                : "Unable to load expenses.";
-
-            setMonthLoading(false);
-            setMonthError(message);
-
-            if (!silent) {
-              toast.error(message);
-            }
-          }
-
-          return null;
-        } finally {
-          // Only remove the currently active request.
-          if (
-            requestIdsRef.current.get(month) === requestId
-          ) {
-            inFlightRef.current.delete(month);
-          }
-        }
-      }
-    );
-
-    inFlightRef.current.set(month, request);
-
-    return request;
-  },
-  []
-);
-
- 
-
-  const prefetchAdjacentMonths = useCallback(
-    (month: string) => {
-      const adjacentMonths = [
-        shiftMonth(month, -1),
-        shiftMonth(month, 1),
-      ];
-
-      for (const adjacentMonth of adjacentMonths) {
-        const cached = cacheRef.current.get(adjacentMonth);
-
-        const isFresh =
-          cached &&
-          Date.now() - cached.cachedAt < CACHE_TTL;
-
-        if (!isFresh) {
-          void fetchMonth(adjacentMonth, true);
-        }
-      }
-    },
-    [fetchMonth]
-  );
-
-  const loadMonth = useCallback(
-    async (month: string, force = false) => {
-      activeMonthRef.current = month;
-
-      setActiveMonth(month);
-      setMonthError(null);
-
-      const cached = force
-        ? undefined
-        : cacheRef.current.get(month);
-
-      if (cached) {
-        setExpenses(cached.expenses);
-        setMonthLoading(false);
-
-        const isFresh =
-          Date.now() - cached.cachedAt < CACHE_TTL;
-
-        if (!isFresh) {
-          void fetchMonth(month, true, true);
-        }
-
-        prefetchAdjacentMonths(month);
-
-        return;
-      }
-
-      setExpenses([]);
-      setMonthLoading(true);
-
-      await fetchMonth(month, false, force);
-
-      prefetchAdjacentMonths(month);
-    },
-    [fetchMonth, prefetchAdjacentMonths]
-  );
+  // Update the displayed records when server props refresh.
 
   useEffect(() => {
-    prefetchAdjacentMonths(initialMonth);
-  }, [initialMonth, prefetchAdjacentMonths]);
+    setExpenses(initialExpenses);
+  }, [initialExpenses]);
+
+  // LOAD ALL EXPENSES
+
+  const loadAllExpenses = useCallback(
+    async (showToast = true) => {
+      const requestId = ++requestIdRef.current;
+
+      setIsLoading(true);
+      setLoadError(null);
+
+      try {
+        const result = await getAllExpenses();
+
+        // Ignore outdated requests.
+
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+
+        if (!result.success) {
+          throw new Error(
+            result.message || "Unable to load expenses."
+          );
+        }
+
+        // Replace the complete expense collection.
+
+        setExpenses(result.expenses);
+
+        setLoadError(null);
+
+      } catch (error) {
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Unable to load your expenses.";
+
+        setLoadError(message);
+
+        if (showToast) {
+          toast.error(message);
+        }
+
+      } finally {
+        if (requestId === requestIdRef.current) {
+          setIsLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  // CALENDAR MONTH NAVIGATION
 
   const handleMonthChange = useCallback(
     (month: string) => {
-      if (month === activeMonthRef.current) return;
+      // Changing the calendar month must not
+      // filter or replace the complete expense list.
 
-      void loadMonth(month);
+      setActiveMonth(month);
     },
-    [loadMonth]
+    []
   );
 
-  const refreshData = useCallback(() => {
-    cacheRef.current.clear();
+  // REFRESH AFTER CREATE, UPDATE, OR DELETE
 
-    void loadMonth(activeMonthRef.current, true);
-  }, [loadMonth]);
+  const refreshData = useCallback(() => {
+    void loadAllExpenses();
+  }, [loadAllExpenses]);
+
+  // FILTER AND SORT ALL EXPENSES
 
   const filteredExpenses = useMemo(() => {
     const query = filters.search.trim().toLowerCase();
 
     return expenses
       .filter((expense) => {
+        // Search
+
         const matchesSearch =
           !query ||
           [
@@ -340,30 +302,44 @@ const fetchMonth = useCallback(
           ]
             .filter(Boolean)
             .some((value) =>
-              String(value).toLowerCase().includes(query)
+              String(value)
+                .toLowerCase()
+                .includes(query)
             );
+
+        // Category
 
         const matchesCategory =
           filters.category === "all" ||
           expense.category_id === filters.category;
+
+        // Verification status
 
         const matchesVerification =
           filters.verification === "all" ||
           (expense.verification_status || "unverified") ===
             filters.verification;
 
+        // Effective transaction date
+
+        const expenseDate = getExpenseDateKey(expense);
+
+        // Start date
+
         const matchesStart =
           !filters.startDate ||
           Boolean(
-            expense.receipt_date &&
-              expense.receipt_date >= filters.startDate
+            expenseDate &&
+              expenseDate >= filters.startDate
           );
+
+        // End date
 
         const matchesEnd =
           !filters.endDate ||
           Boolean(
-            expense.receipt_date &&
-              expense.receipt_date <= filters.endDate
+            expenseDate &&
+              expenseDate <= filters.endDate
           );
 
         return (
@@ -375,12 +351,16 @@ const fetchMonth = useCallback(
         );
       })
       .sort((a, b) => {
+        // Highest amount first
+
         if (filters.sort === "highest") {
           return (
             Number(b.total_amount) -
             Number(a.total_amount)
           );
         }
+
+        // Lowest amount first
 
         if (filters.sort === "lowest") {
           return (
@@ -389,24 +369,45 @@ const fetchMonth = useCallback(
           );
         }
 
-        const dateA = a.receipt_date || "";
-        const dateB = b.receipt_date || "";
+        // Newest or oldest transaction first
+
+        const dateA = getExpenseDateKey(a);
+        const dateB = getExpenseDateKey(b);
+
+        const comparison = dateA.localeCompare(dateB);
+
+        if (comparison !== 0) {
+          return filters.sort === "oldest"
+            ? comparison
+            : -comparison;
+        }
+
+        // Use creation timestamp as a secondary sort.
+
+        const createdA = a.created_at || "";
+        const createdB = b.created_at || "";
 
         return filters.sort === "oldest"
-          ? dateA.localeCompare(dateB)
-          : dateB.localeCompare(dateA);
+          ? createdA.localeCompare(createdB)
+          : createdB.localeCompare(createdA);
       });
   }, [expenses, filters]);
 
-  const monthlyTotals = useMemo(
+  // ALL-TIME SPENDING TOTALS
+
+  const allTimeTotals = useMemo(
     () => getCurrencyTotals(expenses),
     [expenses]
   );
+
+  // ALL-TIME ACTIVE SPENDING DAYS
 
   const activeDays = useMemo(
     () => getActiveDays(expenses),
     [expenses]
   );
+
+  // DIALOG HANDLERS
 
   function handleAddExpense() {
     setSelectedExpense(null);
@@ -430,25 +431,35 @@ const fetchMonth = useCallback(
     setDeleteOpen(true);
   }
 
+  // RESET FILTERS
+
   function resetFilters() {
     setFilters(defaultFilters);
   }
 
   return (
     <main
-      aria-busy={monthLoading}
+      aria-busy={isLoading}
       className="min-w-0 space-y-6 pb-[calc(8rem+env(safe-area-inset-bottom))] sm:space-y-7"
     >
-      <ExpensesHeader onAddExpense={handleAddExpense} />
+      {/* PAGE HEADER */}
+
+      <ExpensesHeader
+        onAddExpense={handleAddExpense}
+      />
+
+      {/* ALL-TIME EXPENSE SUMMARY */}
 
       <section
-        aria-label="Monthly expense summary"
+        aria-label="All-time expense summary"
         className="grid min-w-0 grid-cols-2 gap-3 xl:grid-cols-3"
       >
+        {/* TOTAL TRANSACTIONS */}
+
         <article className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 transition hover:shadow-sm sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-medium text-neutral-500 sm:text-xs">
-              Monthly transactions
+              All transactions
             </p>
 
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700">
@@ -461,9 +472,11 @@ const fetchMonth = useCallback(
           </p>
 
           <p className="mt-1 text-[10px] leading-4 text-neutral-400 sm:text-xs">
-            Receipts recorded this month
+            All receipts recorded in your account
           </p>
         </article>
+
+        {/* ACTIVE SPENDING DAYS */}
 
         <article className="min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 transition hover:shadow-sm sm:p-5">
           <div className="flex items-center justify-between gap-2">
@@ -481,14 +494,16 @@ const fetchMonth = useCallback(
           </p>
 
           <p className="mt-1 text-[10px] leading-4 text-neutral-400 sm:text-xs">
-            Days with recorded purchases
+            Days with recorded purchases across all dates
           </p>
         </article>
+
+        {/* TOTAL SPENDING */}
 
         <article className="col-span-2 min-w-0 rounded-2xl border border-neutral-200 bg-white p-4 transition hover:shadow-sm sm:col-span-2 sm:p-5 xl:col-span-1">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-medium text-neutral-500 sm:text-xs">
-              Monthly spending
+              Total spending
             </p>
 
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-neutral-700">
@@ -497,8 +512,8 @@ const fetchMonth = useCallback(
           </div>
 
           <div className="mt-3 space-y-1">
-            {monthlyTotals.length > 0 ? (
-              monthlyTotals.map(([currency, amount]) => (
+            {allTimeTotals.length > 0 ? (
+              allTimeTotals.map(([currency, amount]) => (
                 <p
                   key={currency}
                   className="break-words text-xl font-bold tracking-tight tabular-nums text-neutral-950 sm:text-2xl"
@@ -514,60 +529,68 @@ const fetchMonth = useCallback(
           </div>
 
           <p className="mt-1 text-[10px] leading-4 text-neutral-400 sm:text-xs">
-            Total recorded spending for{" "}
-            {formatMonthLabel(activeMonth)}
+            Combined spending across all saved receipts
           </p>
         </article>
       </section>
 
-      {monthError && (
+      {/* LOADING ERROR */}
+
+      {loadError && (
         <div
           role="alert"
           className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center sm:justify-between"
         >
           <p className="text-xs text-red-700">
-            {monthError}
+            {loadError}
           </p>
 
           <button
             type="button"
-            onClick={() => void loadMonth(activeMonth, true)}
-            disabled={monthLoading}
+            onClick={() => void loadAllExpenses()}
+            disabled={isLoading}
             className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-red-200 bg-white px-4 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
           >
             <RefreshCw
               size={14}
-              className={monthLoading ? "animate-spin" : ""}
+              className={isLoading ? "animate-spin" : ""}
             />
+
             Retry
           </button>
         </div>
       )}
 
+      {/* EXPENSE CALENDAR */}
+
       <ExpensesCalendar
         expenses={expenses}
         initialMonth={initialMonth}
-        isLoading={monthLoading}
+        isLoading={isLoading}
         onMonthChange={handleMonthChange}
         onSelectExpense={handleViewExpense}
       />
+
+      {/* COMPLETE EXPENSE TRANSACTION HISTORY */}
 
       <section className="min-w-0 space-y-4">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-sm font-bold text-neutral-950 sm:text-base">
-              Expense transactions
+              All expense transactions
             </h2>
 
             <p className="mt-1 text-xs text-neutral-500">
-              Search, filter, and review receipts for the selected month.
+              Search, filter, and review all your saved receipts and expenses.
             </p>
           </div>
 
           <span className="text-[10px] text-neutral-400">
-            {formatMonthLabel(activeMonth)}
+            All dates
           </span>
         </div>
+
+        {/* SEARCH TOOLBAR */}
 
         <ExpensesToolbar
           search={filters.search}
@@ -589,6 +612,8 @@ const fetchMonth = useCallback(
           }
         />
 
+        {/* FILTER PANEL */}
+
         {showFilters && (
           <ExpenseFiltersPanel
             filters={filters}
@@ -598,17 +623,24 @@ const fetchMonth = useCallback(
           />
         )}
 
+        {/* EXPENSE LIST */}
+
         <ExpensesList
           expenses={filteredExpenses}
           onView={handleViewExpense}
           onDelete={handleDeleteExpense}
         />
 
+        {/* RECORD COUNT */}
+
         <p className="text-center text-[10px] text-neutral-400">
-          Showing {filteredExpenses.length} of{" "}
-          {expenses.length} receipts
+          Showing{" "}
+          {filteredExpenses.length.toLocaleString("en-PH")} of{" "}
+          {expenses.length.toLocaleString("en-PH")} receipts across all dates.
         </p>
       </section>
+
+      {/* ADD / EDIT EXPENSE */}
 
       <ExpenseDialog
         open={expenseDialogOpen}
@@ -618,6 +650,8 @@ const fetchMonth = useCallback(
         onSuccess={refreshData}
       />
 
+      {/* EXPENSE DETAILS */}
+
       <ExpenseDetailsDialog
         open={detailsOpen}
         expense={selectedExpense}
@@ -625,6 +659,8 @@ const fetchMonth = useCallback(
         onEdit={handleEditExpense}
         onDelete={handleDeleteExpense}
       />
+
+      {/* DELETE EXPENSE */}
 
       <DeleteExpenseDialog
         open={deleteOpen}
