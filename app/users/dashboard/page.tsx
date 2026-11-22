@@ -133,7 +133,26 @@ async function DashboardContent() {
   ].filter(Boolean);
 
   if (errors.length > 0) {
-    console.error("Dashboard query errors:", errors);
+    
+const queryResults = [
+  { name: "Profile", error: profileResult.error },
+  { name: "Receipt count", error: countResult.error },
+  { name: "Receipts", error: receiptsResult.error },
+  { name: "Recent receipts", error: recentResult.error },
+  { name: "Budgets", error: budgetsResult.error },
+];
+
+for (const result of queryResults) {
+  if (result.error) {
+    console.warn(`[Dashboard] ${result.name} query failed:`, {
+      message: result.error.message,
+      code: result.error.code,
+      details: result.error.details,
+      hint: result.error.hint,
+    });
+  }
+}
+
   }
 
   const profile = profileResult.data;
