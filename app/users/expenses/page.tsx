@@ -10,7 +10,7 @@ import type { Expense } from "@/components/users/expenses/types";
 
 export const metadata: Metadata = {
   title: "Expenses",
-  description: "Manage, review, and organize your expenses.",
+  description: "View, manage, and organize all your recorded expenses.",
   robots: {
     index: false,
     follow: false,
@@ -28,23 +28,41 @@ type ReceiptRow = Omit<Expense, "category_name"> & {
   category_id: string | null;
 };
 
+const PAGE_SIZE = 1000;
+
+const RECEIPT_COLUMNS = [
+  "id",
+  "category_id",
+  "merchant_name",
+  "merchant_address",
+  "receipt_number",
+  "receipt_date",
+  "currency_code",
+  "subtotal",
+  "tax_amount",
+  "discount_amount",
+  "total_amount",
+  "payment_method",
+  "image_path",
+  "source",
+  "extraction_status",
+  "verification_status",
+  "notes",
+  "created_at",
+  "updated_at",
+].join(", ");
+
 function getCurrentMonthKey() {
-  const now = new Date();
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
 
-  return [
-    now.getFullYear(),
-    String(now.getMonth() + 1).padStart(2, "0"),
-  ].join("-");
-}
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
 
-function getMonthRange(monthKey: string) {
-  const [year, month] = monthKey.split("-").map(Number);
-  const lastDay = new Date(year, month, 0).getDate();
-
-  return {
-    start: `${monthKey}-01`,
-    end: `${monthKey}-${String(lastDay).padStart(2, "0")}`,
-  };
+  return `${year}-${month}`;
 }
 
 function ExpensesPageSkeleton() {
@@ -67,6 +85,7 @@ function ExpensesPageSkeleton() {
       </div>
 
       <div className="h-[470px] animate-pulse rounded-2xl border border-neutral-100 bg-neutral-50" />
+
       <div className="h-72 animate-pulse rounded-2xl border border-neutral-100 bg-neutral-50" />
     </main>
   );
@@ -86,64 +105,58 @@ async function ExpensesPageContent() {
     redirect("/auth/login");
   }
 
-  const initialMonth = getCurrentMonthKey();
-  const { start, end } = getMonthRange(initialMonth);
+  // Retrieve every receipt belonging to the authenticated user.
+  // Pagination prevents the default Supabase row limit from
+  // hiding older expense records.
 
-  const [receiptsResult, categoriesResult] = await Promise.all([
-    supabase
+  const receiptRows: ReceiptRow[] = [];
+
+  let from = 0;
+  let hasMore = true;
+  let receiptError: string | null = null;
+
+  while (hasMore) {
+    const { data, error } = await supabase
       .from("receipts")
-      .select(
-        `
-          id,
-          category_id,
-          merchant_name,
-          merchant_address,
-          receipt_number,
-          receipt_date,
-          currency_code,
-          subtotal,
-          tax_amount,
-          discount_amount,
-          total_amount,
-          payment_method,
-          image_path,
-          source,
-          extraction_status,
-          verification_status,
-          notes,
-          created_at,
-          updated_at
-        `
-      )
+      .select(RECEIPT_COLUMNS)
       .eq("user_id", user.id)
-      .gte("receipt_date", start)
-      .lte("receipt_date", end)
-      .order("receipt_date", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
 
-    supabase
+    if (error) {
+      receiptError = error.message;
+      break;
+    }
+
+    const rows = (data ?? []) as unknown as ReceiptRow[];
+
+    receiptRows.push(...rows);
+
+    hasMore = rows.length === PAGE_SIZE;
+    from += PAGE_SIZE;
+  }
+
+  if (receiptError) {
+    console.error("Load all expenses error:", receiptError);
+  }
+
+  // Retrieve categories separately.
+  const { data: categoryData, error: categoryError } =
+    await supabase
       .from("categories")
       .select("id, name, icon, is_system")
       .or(`is_system.eq.true,user_id.eq.${user.id}`)
-      .order("name", { ascending: true }),
-  ]);
+      .order("name", { ascending: true });
 
-  if (receiptsResult.error) {
+  if (categoryError) {
     console.error(
-      "Expenses query error:",
-      receiptsResult.error.message
+      "Load expense categories error:",
+      categoryError.message
     );
   }
 
-  if (categoriesResult.error) {
-    console.error(
-      "Categories query error:",
-      categoriesResult.error.message
-    );
-  }
-
-  const categories = (
-    categoriesResult.data ?? []
-  ) as Category[];
+  const categories = (categoryData ?? []) as Category[];
 
   const categoryMap = new Map<string, string>(
     categories.map((category) => [
@@ -152,10 +165,7 @@ async function ExpensesPageContent() {
     ])
   );
 
-  const receiptRows = (
-    receiptsResult.data ?? []
-  ) as unknown as ReceiptRow[];
-
+  // Attach category names to all receipt transactions.
   const initialExpenses: Expense[] = receiptRows.map(
     (receipt) => ({
       ...receipt,
@@ -169,7 +179,7 @@ async function ExpensesPageContent() {
     <ExpensesClient
       initialExpenses={initialExpenses}
       categories={categories}
-      initialMonth={initialMonth}
+      initialMonth={getCurrentMonthKey()}
     />
   );
 }
