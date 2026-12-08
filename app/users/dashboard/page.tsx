@@ -289,13 +289,7 @@ for (const result of queryResults) {
               </span>
             </div>
 
-            <Link
-              href="/users/budget"
-              className="mt-6 inline-flex items-center gap-2 text-xs font-semibold text-neutral-700 transition hover:text-black"
-            >
-              Manage budgets
-              <ArrowRight size={14} />
-            </Link>
+           
           </article>
 
           <article className="group rounded-2xl border border-neutral-200 bg-white p-5 transition-all duration-300 hover:border-neutral-300 hover:shadow-[0_8px_30px_rgba(0,0,0,0.035)] sm:p-6">
