@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { extractReceipt } from "@/lib/ai/receipt-extractor";
+import { isCapacityError } from "@/lib/ai/gemini";
 import type { ReceiptExtraction } from "@/lib/ai/receipt-extractor";
 
 type ActionResult = {
@@ -329,6 +330,15 @@ export async function extractScannedReceipt(
       error instanceof Error
         ? error.message
         : String(error);
+
+    if (isCapacityError(error)) {
+      return {
+        success: false,
+        message:
+          "The AI service is temporarily at capacity. Please try again in a minute.",
+        extraction: null,
+      };
+    }
 
     return {
       success: false,

@@ -8,8 +8,8 @@ import {
 import { RECEIPT_EXTRACTION_PROMPT } from "./receipt-prompt";
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
-const MAX_RETRY_ATTEMPTS = 4;
-const INITIAL_RETRY_DELAY_MS = 1_000;
+const MAX_RETRY_ATTEMPTS = 3;
+const INITIAL_RETRY_DELAY_MS = 500;
 
 const SUPPORTED_MIME_TYPES = new Set([
   "image/jpeg",
@@ -44,16 +44,37 @@ function getGeminiClient(): GoogleGenAI {
   return geminiClient;
 }
 
-function getGeminiModel(): string {
-  const model = process.env.GEMINI_MODEL?.trim();
+function getGeminiModels(): string[] {
+  const primary = process.env.GEMINI_MODEL?.trim();
 
-  if (!model) {
+  if (!primary) {
     throw new Error(
       "GEMINI_MODEL is missing. Check your environment variables."
     );
   }
 
-  return model;
+  // Optional comma-separated list of models to try when the primary model
+  // is retired (404) or temporarily capacity-limited (503/RESOURCE_EXHAUSTED).
+  const fallbacks = (process.env.GEMINI_FALLBACK_MODELS ?? "")
+    .split(",")
+    .map((model) => model.trim())
+    .filter(Boolean);
+
+  return Array.from(new Set([primary, ...fallbacks]));
+}
+
+// Gemini 3.x "thinking" models spend output tokens on reasoning, which can
+// starve the JSON response. Lite models reject thinkingBudget: 0, so it is
+// only applied to the full flash models.
+function getThinkingConfig(
+  model: string
+): { thinkingConfig: { thinkingBudget: number } } | Record<string, never> {
+  const isThinkingFlash =
+    /-flash$/i.test(model) && !/lite/i.test(model);
+
+  return isThinkingFlash
+    ? { thinkingConfig: { thinkingBudget: 0 } }
+    : {};
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -283,37 +304,68 @@ export async function analyzeReceiptImage(
   }
 
   const ai = getGeminiClient();
-  const model = getGeminiModel();
+  const models = getGeminiModels();
 
   console.info("[ReceiptScan] Starting Gemini extraction.", {
-    model,
+    models,
     mimeType,
     imageSize: imageBuffer.length,
   });
 
+  let activeModel = models[0];
+
   try {
-    const response = await generateWithRetry(() =>
-      ai.models.generateContent({
-        model,
-        contents: [
-          {
-            inlineData: {
-              mimeType,
-              data: imageBuffer.toString("base64"),
+    let response: Awaited<
+      ReturnType<typeof ai.models.generateContent>
+    > | null = null;
+    let lastError: unknown = null;
+
+    for (const [index, candidate] of models.entries()) {
+      try {
+        response = await generateWithRetry(() =>
+          ai.models.generateContent({
+            model: candidate,
+            contents: [
+              {
+                inlineData: {
+                  mimeType,
+                  data: imageBuffer.toString("base64"),
+                },
+              },
+              {
+                text: RECEIPT_EXTRACTION_PROMPT,
+              },
+            ],
+            config: {
+              responseMimeType: "application/json",
+              responseJsonSchema: RECEIPT_RESPONSE_SCHEMA,
+              temperature: 0.1,
+              maxOutputTokens: 8192,
+              ...getThinkingConfig(candidate),
             },
-          },
-          {
-            text: RECEIPT_EXTRACTION_PROMPT,
-          },
-        ],
-        config: {
-          responseMimeType: "application/json",
-          responseJsonSchema: RECEIPT_RESPONSE_SCHEMA,
-          temperature: 0.1,
-          maxOutputTokens: 8192,
-        },
-      })
-    );
+          })
+        );
+        activeModel = candidate;
+        break;
+      } catch (error) {
+        lastError = error;
+
+        const hasFallback = index < models.length - 1;
+
+        if (hasFallback) {
+          console.warn("[ReceiptScan] Gemini model failed, trying fallback.", {
+            model: candidate,
+            status: getErrorStatus(error),
+            error: getErrorMessage(error),
+            fallback: models[index + 1],
+          });
+        }
+      }
+    }
+
+    if (!response) {
+      throw lastError ?? new Error("No Gemini model could process the image.");
+    }
 
     const responseText = response.text?.trim();
 
@@ -333,7 +385,7 @@ export async function analyzeReceiptImage(
     );
 
     console.info("[ReceiptScan] Extraction successful.", {
-      model,
+      model: activeModel,
       itemCount: extraction.items.length,
       confidence: extraction.quality.overall_confidence,
     });
@@ -343,7 +395,8 @@ export async function analyzeReceiptImage(
     const message = getErrorMessage(error);
 
     console.error("[ReceiptScan] Gemini extraction failed.", {
-      model,
+      model: activeModel,
+      models,
       mimeType,
       imageSize: imageBuffer.length,
       status: getErrorStatus(error),
@@ -352,4 +405,16 @@ export async function analyzeReceiptImage(
 
     throw new Error(`Gemini receipt extraction failed: ${message}`);
   }
+}
+
+export function isCapacityError(error: unknown): boolean {
+  const status = getErrorStatus(error);
+
+  if (status === 429 || status === 503) {
+    return true;
+  }
+
+  return /UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded|rate limit/i.test(
+    getErrorMessage(error)
+  );
 }

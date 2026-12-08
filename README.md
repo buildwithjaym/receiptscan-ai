@@ -527,12 +527,17 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_or_publishable_key
 
 # Google Gemini
 GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=your_configured_gemini_model
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_FALLBACK_MODELS=gemini-3.5-flash
 ```
 
 Use the exact environment variable names expected by the project's
 Supabase client configuration. The model value should match a model
 available to the configured Gemini API account.
+
+`GEMINI_FALLBACK_MODELS` is optional. It accepts a comma-separated list
+of models that are tried in order when the primary model is retired
+(`404`) or temporarily at capacity (`503` / `RESOURCE_EXHAUSTED`).
 
 **Never commit `.env.local` or real credentials to GitHub.**
 
