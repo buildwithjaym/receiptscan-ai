@@ -202,6 +202,7 @@ function revalidateExpensePages() {
   revalidatePath("/users/dashboard");
   revalidatePath("/users/history");
   revalidatePath("/users/scan");
+  revalidatePath("/users/budget");
 }
 
 // CREATE EXPENSE

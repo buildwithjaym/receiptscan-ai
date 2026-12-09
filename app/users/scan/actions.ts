@@ -272,6 +272,7 @@ function revalidateReceiptPages() {
   revalidatePath("/users/expenses");
   revalidatePath("/users/history");
   revalidatePath("/users/dashboard");
+  revalidatePath("/users/budget");
 }
 
 export async function extractScannedReceipt(
@@ -365,18 +366,19 @@ export async function saveScannedReceipt(
 
   const file = formData.get("image");
   const source = getString(formData.get("source"));
+  const isManual = source === "manual";
 
-  if (!validateImage(file)) {
-    return {
-      success: false,
-      message: "Invalid receipt image. Please upload a supported image under 10 MB.",
-    };
-  }
-
-  if (!["camera", "upload"].includes(source)) {
+  if (!["camera", "upload", "manual"].includes(source)) {
     return {
       success: false,
       message: "Invalid receipt source.",
+    };
+  }
+
+  if (!isManual && !validateImage(file)) {
+    return {
+      success: false,
+      message: "Invalid receipt image. Please upload a supported image under 10 MB.",
     };
   }
 
@@ -421,7 +423,7 @@ export async function saveScannedReceipt(
   const metadataValue = formData.get("extractionMetadata");
   let extractionMetadata: Record<string, unknown> = {};
 
-  if (metadataValue !== null) {
+  if (metadataValue !== null && metadataValue !== "null") {
     if (
       typeof metadataValue !== "string" ||
       metadataValue.length > MAX_METADATA_SIZE
@@ -457,29 +459,40 @@ export async function saveScannedReceipt(
     };
   }
 
-  const extension =
-    file.type === "image/png"
-      ? "png"
-      : file.type === "image/webp"
-        ? "webp"
-        : "jpg";
+  let imagePath: string | null = null;
 
-  const imagePath = `${user.id}/${crypto.randomUUID()}.${extension}`;
+  if (!isManual) {
+    if (!validateImage(file)) {
+      return {
+        success: false,
+        message: "Invalid receipt image. Please upload a supported image under 10 MB.",
+      };
+    }
 
-  const { error: uploadError } = await supabase.storage
-    .from(BUCKET)
-    .upload(imagePath, file, {
-      contentType: file.type,
-      upsert: false,
-    });
+    const extension =
+      file.type === "image/png"
+        ? "png"
+        : file.type === "image/webp"
+          ? "webp"
+          : "jpg";
 
-  if (uploadError) {
-    console.error("[ReceiptScan] Image upload failed:", uploadError);
+    imagePath = `${user.id}/${crypto.randomUUID()}.${extension}`;
 
-    return {
-      success: false,
-      message: "Unable to upload your receipt image.",
-    };
+    const { error: uploadError } = await supabase.storage
+      .from(BUCKET)
+      .upload(imagePath, file, {
+        contentType: file.type,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.error("[ReceiptScan] Image upload failed:", uploadError);
+
+      return {
+        success: false,
+        message: "Unable to upload your receipt image.",
+      };
+    }
   }
 
   const hasExtraction = Object.keys(extractionMetadata).length > 0;
@@ -499,7 +512,9 @@ export async function saveScannedReceipt(
     .single();
 
   if (receiptError || !receipt) {
-    await supabase.storage.from(BUCKET).remove([imagePath]);
+    if (imagePath) {
+      await supabase.storage.from(BUCKET).remove([imagePath]);
+    }
 
     console.error("[ReceiptScan] Receipt database error:", receiptError);
 
@@ -526,7 +541,9 @@ export async function saveScannedReceipt(
         .eq("id", receipt.id)
         .eq("user_id", user.id);
 
-      await supabase.storage.from(BUCKET).remove([imagePath]);
+      if (imagePath) {
+        await supabase.storage.from(BUCKET).remove([imagePath]);
+      }
 
       console.error("[ReceiptScan] Receipt items database error:", itemsError);
 

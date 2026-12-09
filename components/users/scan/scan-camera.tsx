@@ -8,6 +8,7 @@ import ScanControls from "./scan-controls";
 
 type ScanCameraProps = {
   onCapture: (file: File) => void;
+  autoStart?: boolean;
 };
 
 type FacingMode = "user" | "environment";
@@ -16,11 +17,15 @@ type CameraCapabilities = MediaTrackCapabilities & {
   torch?: boolean;
 };
 
-export default function ScanCamera({ onCapture }: ScanCameraProps) {
+export default function ScanCamera({
+  onCapture,
+  autoStart = false,
+}: ScanCameraProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const startingRef = useRef(false);
   const capturingRef = useRef(false);
+  const autoStartAttemptedRef = useRef(false);
 
   const [cameraActive, setCameraActive] = useState(false);
   const [facingMode, setFacingMode] = useState<FacingMode>("environment");
@@ -135,6 +140,15 @@ export default function ScanCamera({ onCapture }: ScanCameraProps) {
     },
     [facingMode, stopCamera]
   );
+
+  useEffect(() => {
+    if (!autoStart || autoStartAttemptedRef.current) {
+      return;
+    }
+
+    autoStartAttemptedRef.current = true;
+    void startCamera();
+  }, [autoStart, startCamera]);
 
   useEffect(() => {
     return () => {

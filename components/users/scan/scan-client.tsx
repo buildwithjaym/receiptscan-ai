@@ -2,6 +2,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -13,6 +14,8 @@ import {
   Check,
   Circle,
   LoaderCircle,
+  Keyboard,
+  ImagePlus,
 } from "lucide-react";
 
 import ScanCamera from "./scan-camera";
@@ -44,10 +47,14 @@ type Category = {
 
 type Props = {
   categories: Category[];
+  initialMode?: ScanMode;
 };
+
+export type ScanMode = "default" | "camera" | "upload" | "manual";
 
 type Step =
   | "capture"
+  | "manual"
   | "preview"
   | "processing"
   | "review"
@@ -127,6 +134,28 @@ const initialDetails: ReceiptDetails = {
   payment_method: "",
   notes: "",
 };
+
+function getTodayKey() {
+  const now = new Date();
+
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function createManualDetails(): ReceiptDetails {
+  return {
+    ...initialDetails,
+    receipt_date: getTodayKey(),
+    currency_code: "PHP",
+    subtotal: "0",
+    tax_amount: "0",
+    discount_amount: "0",
+    total_amount: "",
+  };
+}
 
 function toInputValue(
   value: number | null | undefined
@@ -339,15 +368,21 @@ function ProcessingView({
 
 export default function ScanClient({
   categories,
+  initialMode = "default",
 }: Props) {
-  const [step, setStep] = useState<Step>("capture");
+  const isManualMode = initialMode === "manual";
+
+  const [step, setStep] = useState<Step>(
+    isManualMode ? "manual" : "capture"
+  );
 
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState<ImageSource>("camera");
   const [imageUrl, setImageUrl] = useState("");
 
-  const [details, setDetails] =
-    useState<ReceiptDetails>(initialDetails);
+  const [details, setDetails] = useState<ReceiptDetails>(() =>
+    isManualMode ? createManualDetails() : initialDetails
+  );
 
   const [items, setItems] = useState<ScanReceiptItem[]>([]);
 
@@ -558,11 +593,11 @@ export default function ScanClient({
     setExtraction(null);
     setReceiptId("");
     setError("");
-    setDetails(initialDetails);
+    setDetails(isManualMode ? createManualDetails() : initialDetails);
     setSource("camera");
     setProcessingStage("preparing");
     setProcessingProgress(0);
-    setStep("capture");
+    setStep(isManualMode ? "manual" : "capture");
   }
 
   function handleExtraction() {
@@ -704,7 +739,13 @@ export default function ScanClient({
   }
 
   function handleSave() {
-    if (!file || isBusy) {
+    const isManualEntry = step === "manual" || isManualMode;
+
+    if (isBusy) {
+      return;
+    }
+
+    if (!isManualEntry && !file) {
       toast.error("Receipt image is missing.");
       return;
     }
@@ -760,8 +801,11 @@ export default function ScanClient({
 
     const formData = new FormData();
 
-    formData.append("image", file);
-    formData.append("source", source);
+    if (!isManualEntry && file) {
+      formData.append("image", file);
+    }
+
+    formData.append("source", isManualEntry ? "manual" : source);
 
     formData.append(
       "details",
@@ -783,10 +827,12 @@ export default function ScanClient({
       )
     );
 
-    formData.append(
-      "extractionMetadata",
-      JSON.stringify(extraction?.quality ?? null)
-    );
+    if (extraction?.quality) {
+      formData.append(
+        "extractionMetadata",
+        JSON.stringify(extraction.quality)
+      );
+    }
 
     setError("");
 
@@ -833,9 +879,91 @@ export default function ScanClient({
         />
       )}
 
-      {step === "capture" && (
+      {step === "capture" && initialMode === "upload" && (
+        <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[1fr_320px]">
+          <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-neutral-950 text-white">
+                <ImagePlus size={20} />
+              </span>
+
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-neutral-950">
+                  Upload a receipt
+                </h2>
+
+                <p className="mt-1 text-xs leading-6 text-neutral-500">
+                  Choose a JPG, PNG or WebP photo of your receipt.
+                  The image will be analyzed automatically after
+                  upload.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <ScanUpload
+                autoOpen
+                onSelect={(selectedFile) =>
+                  handleFile(selectedFile, "upload")
+                }
+              />
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-neutral-100 pt-4 text-xs font-semibold">
+              <Link
+                href="/users/scan?mode=camera"
+                className="inline-flex items-center gap-2 text-neutral-600 transition hover:text-neutral-950"
+              >
+                <Camera size={15} />
+                Use camera instead
+              </Link>
+
+              <Link
+                href="/users/scan?mode=manual"
+                className="inline-flex items-center gap-2 text-neutral-600 transition hover:text-neutral-950"
+              >
+                <Keyboard size={15} />
+                Enter manually
+              </Link>
+            </div>
+          </section>
+
+          <aside className="space-y-4">
+            <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+              <h2 className="text-sm font-bold text-neutral-950">
+                Before uploading
+              </h2>
+
+              <p className="mt-2 text-xs leading-6 text-neutral-500">
+                Use a clear, well-lit photo. Keep the entire
+                receipt visible and avoid glare or shadows.
+              </p>
+
+              <div className="mt-5 space-y-3 text-xs text-neutral-600">
+                <div className="flex items-center gap-3">
+                  <Check size={16} />
+                  Entire receipt is in frame
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <Check size={16} />
+                  Text is readable
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <Check size={16} />
+                  Image is under 10 MB
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {step === "capture" && initialMode !== "upload" && (
         <div className="grid min-w-0 items-start gap-5 xl:grid-cols-[1fr_320px]">
           <ScanCamera
+            autoStart={initialMode === "camera"}
             onCapture={(selectedFile) =>
               handleFile(selectedFile, "camera")
             }
@@ -864,6 +992,16 @@ export default function ScanClient({
                   Upload an existing receipt
                 </div>
               </div>
+
+              <div className="mt-5 border-t border-neutral-100 pt-4">
+                <Link
+                  href="/users/scan?mode=manual"
+                  className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-600 transition hover:text-neutral-950"
+                >
+                  <Keyboard size={15} />
+                  Enter a purchase manually
+                </Link>
+              </div>
             </div>
 
             <ScanUpload
@@ -872,6 +1010,59 @@ export default function ScanClient({
               }
             />
           </aside>
+        </div>
+      )}
+
+      {step === "manual" && (
+        <div className="min-w-0 space-y-4">
+          <div className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-neutral-950 text-white">
+                <Keyboard size={20} />
+              </span>
+
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-neutral-950">
+                  Enter a purchase manually
+                </h2>
+
+                <p className="mt-1 text-xs leading-6 text-neutral-500">
+                  Add a purchase without scanning a receipt. Enter
+                  the merchant, date and amount, then save it to
+                  your expenses.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-neutral-100 pt-4 text-xs font-semibold">
+              <Link
+                href="/users/scan?mode=camera"
+                className="inline-flex items-center gap-2 text-neutral-600 transition hover:text-neutral-950"
+              >
+                <Camera size={15} />
+                Scan with camera
+              </Link>
+
+              <Link
+                href="/users/scan?mode=upload"
+                className="inline-flex items-center gap-2 text-neutral-600 transition hover:text-neutral-950"
+              >
+                <ImagePlus size={15} />
+                Upload receipt
+              </Link>
+            </div>
+          </div>
+
+          <ScanReview
+            details={details}
+            items={items}
+            categories={categories}
+            onDetailsChange={setDetails}
+            onItemsChange={setItems}
+            onSave={handleSave}
+            saving={isSaving}
+            manual
+          />
         </div>
       )}
 

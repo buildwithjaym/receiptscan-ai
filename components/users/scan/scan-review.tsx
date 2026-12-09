@@ -25,6 +25,7 @@ type Props = {
   onItemsChange: (items: ScanReceiptItem[]) => void;
   onSave: () => void;
   saving?: boolean;
+  manual?: boolean;
 };
 
 function isValidDate(value: string) {
@@ -46,6 +47,7 @@ export default function ScanReview({
   onItemsChange,
   onSave,
   saving = false,
+  manual = false,
 }: Props) {
   const amountFields = [
     details.subtotal,
@@ -96,12 +98,13 @@ export default function ScanReview({
 
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-neutral-950">
-              Review your receipt
+              {manual ? "Review your entry" : "Review your receipt"}
             </h2>
 
             <p className="mt-1 text-xs leading-5 text-neutral-500">
-              Check the information extracted from your receipt.
-              You can edit any field before saving.
+              {manual
+                ? "Check the purchase information you entered. You can edit any field before saving."
+                : "Check the information extracted from your receipt. You can edit any field before saving."}
             </p>
           </div>
         </div>
@@ -109,7 +112,9 @@ export default function ScanReview({
         <div className="mt-4 flex items-center gap-2 border-t border-neutral-100 pt-3">
           <ShieldCheck size={14} className="text-neutral-500" />
           <p className="text-[10px] text-neutral-500">
-            Your receipt will remain unverified until you confirm it.
+            {manual
+              ? "Your purchase will remain unverified until you confirm it."
+              : "Your receipt will remain unverified until you confirm it."}
           </p>
         </div>
       </div>
@@ -169,14 +174,17 @@ export default function ScanReview({
           ) : (
             <>
               <CheckCircle2 size={17} />
-              Confirm and save receipt
+              {manual
+                ? "Confirm and save purchase"
+                : "Confirm and save receipt"}
             </>
           )}
         </button>
 
         <p className="mt-3 text-center text-[10px] leading-5 text-neutral-400">
-          Please verify the extracted information before adding
-          this receipt to your expense records.
+          {manual
+            ? "Please verify the information before adding this purchase to your expenses."
+            : "Please verify the extracted information before adding this receipt to your expense records."}
         </p>
       </div>
     </div>

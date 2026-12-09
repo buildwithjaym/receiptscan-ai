@@ -1,12 +1,13 @@
 
 "use client";
 
-import { useRef, useState } from "react";
-import { Upload, ImagePlus, FileImage } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ImagePlus, FileImage } from "lucide-react";
 
 type ScanUploadProps = {
   onSelect: (file: File) => void;
   disabled?: boolean;
+  autoOpen?: boolean;
 };
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -14,10 +15,33 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024;
 export default function ScanUpload({
   onSelect,
   disabled = false,
+  autoOpen = false,
 }: ScanUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const autoOpenAttemptedRef = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!autoOpen) return;
+
+    const timeout = window.setTimeout(() => {
+      if (autoOpenAttemptedRef.current) {
+        return;
+      }
+
+      autoOpenAttemptedRef.current = true;
+
+      try {
+        inputRef.current?.click();
+      } catch {
+        // Browsers may block a picker that is not opened by a
+        // direct user gesture. The upload button remains available.
+      }
+    }, 250);
+
+    return () => window.clearTimeout(timeout);
+  }, [autoOpen]);
 
   function handleFile(file?: File) {
     if (!file) return;
@@ -42,7 +66,6 @@ export default function ScanUpload({
         ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        capture="environment"
         className="hidden"
         disabled={disabled}
         onChange={(event) => {

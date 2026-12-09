@@ -19,8 +19,30 @@ export const metadata: Metadata = {
 // Allow request-dependent rendering instead of Instant Navigation.
 export const instant = false;
 
-export default async function ScanPage() {
+type ScanPageProps = {
+  searchParams: Promise<{
+    mode?: string | string[];
+  }>;
+};
+
+function resolveScanMode(
+  value: string | string[] | undefined
+): "default" | "camera" | "upload" | "manual" {
+  const mode = Array.isArray(value) ? value[0] : value;
+
+  if (mode === "camera" || mode === "upload" || mode === "manual") {
+    return mode;
+  }
+
+  return "default";
+}
+
+export default async function ScanPage({
+  searchParams,
+}: ScanPageProps) {
   await connection();
+
+  const { mode } = await searchParams;
 
   const supabase = await createClient();
 
@@ -45,7 +67,11 @@ export default async function ScanPage() {
 
   return (
     <main className="mx-auto w-full max-w-[1440px]">
-      <ScanClient categories={categories ?? []} />
+      <ScanClient
+        key={resolveScanMode(mode)}
+        categories={categories ?? []}
+        initialMode={resolveScanMode(mode)}
+      />
     </main>
   );
 }

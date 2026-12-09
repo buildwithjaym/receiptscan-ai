@@ -13,6 +13,7 @@ import {
   Settings,
   ChevronRight,
   Sparkles,
+  PiggyBank,
 } from "lucide-react";
 
 const navigationGroups = [
@@ -38,6 +39,11 @@ const navigationGroups = [
         label: "Receipt history",
         href: "/users/history",
         icon: History,
+      },
+      {
+        label: "Budgets",
+        href: "/users/budget",
+        icon: PiggyBank,
       },
     ],
   },
